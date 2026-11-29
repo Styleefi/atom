@@ -1,4 +1,4 @@
-# review_loop_reminder의 gh pr create 감지·판정 흐름·fail-open·불변식을 검증하는 테스트
+# review_loop_reminder의 gh pr create·glab mr create 감지·판정 흐름·fail-open·불변식을 검증하는 테스트
 """reminder 모듈 테스트.
 
 감지는 is_pr_create를 직접, 판정 흐름은 stdin JSON monkeypatch로 검증한다.
@@ -79,6 +79,10 @@ _HEREDOC_BODY = 'gh pr create --title "feat: x" --body "$(cat <<\'EOF\'\nbody li
         'echo "a\nb" && gh pr create --fill',  # 줄을 걸친 인용 뒤의 세그먼트
         "git commit -F - <<'EOF'\nfeat: x\nEOF\ngh pr create --fill",
         "gh pr create --title x --body-file - <<'EOF'\nIt's done\nEOF",  # 첫 줄이 홀로 토큰화된다
+        "glab mr create --fill",
+        "glab mr new --fill --yes",
+        'glab mr create -t "feat: x" -d "body" --draft',
+        "git push -u origin HEAD && glab mr create --fill --yes",
     ],
 )
 def test_pr_create_fires(command: str) -> None:
@@ -103,7 +107,18 @@ def test_pr_create_fires(command: str) -> None:
         "gh pr create --help=true",
         "gh pr create-x",
         "gh issue create --title t",
-        "glab mr create --fill",  # 비주장 (d)
+        "glab mr list",
+        "glab mr view 27",
+        "glab mr update 27 --ready",
+        "glab mr for 34",  # 비주장 (d)
+        "glab mr create --help",
+        "glab mr new -h",
+        "glab mr create --dry-run",  # glab은 이 플래그를 거부한다(rc 1)
+        "glab mr create-x",
+        "glab pr create --fill",  # CLI와 명사가 엇갈린 꼴
+        "gh mr create --fill",
+        "glab issue create -t t",
+        'echo "glab mr create"',
         "git commit -m 'feat(x): y'",
         'echo "gh pr create"',  # 인용 리터럴은 한 토큰
         "echo gh pr create",  # 첫 토큰이 gh가 아님
