@@ -7,7 +7,7 @@
     3. Delete these instruction comments. Keep the INHERITED FROM ATOM section as-is.
     4. Replace atom's docs/design.md with your own: durable rationale lives in curated docs, progress context in issue comments (issue-workflow rule).
 
-  On `git pull upstream main` conflicts: keep YOURS for CLAUDE.md / README.md / docs/,
+  On `git pull --no-rebase upstream main` conflicts: keep YOURS for CLAUDE.md / README.md / docs/,
   take UPSTREAM'S for meta/, .github/, .gitlab-ci.yml, .claude/, and .gitattributes.
   Exception: if this project opted out of one forge (deleted .dual-forge-ci and that
   forge's CI file — see meta/README.md), keep YOUR DELETIONS of those two on
@@ -25,7 +25,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 {{ONE_PARAGRAPH: what this project is, for whom, and its current phase}}
 
-<!-- ===== INHERITED FROM ATOM — do not edit; revised via `git pull upstream main` ===== -->
+<!-- ===== INHERITED FROM ATOM — do not edit; revised via `git pull --no-rebase upstream main` ===== -->
 ## Rules (inherited)
 
 Principles (constitutional — win conflicts with conventions; higher bar to amend):
