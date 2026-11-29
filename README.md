@@ -57,7 +57,9 @@ uv run --directory meta python -m harness.branch_protection check   # exit 0 = i
 #    - rewrite this README for your project
 
 # 3. later, pull rule/harness revisions from atom — on a branch, merged by PR (main is protected once step 1's check exits 0)
-git pull upstream main
+#    --no-rebase: your branch and atom have diverged, so a bare `git pull` stops and asks how to reconcile them;
+#    merge is the answer — a rebase swaps "yours" and "upstream's" in the conflict guidance below
+git pull --no-rebase upstream main
 ```
 
 CI travels with the clone on either forge: GitHub Actions reads `.github/workflows/harness.yml`, GitLab reads `.gitlab-ci.yml`, and each platform ignores the other's file.
