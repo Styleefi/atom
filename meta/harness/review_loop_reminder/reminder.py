@@ -1,9 +1,9 @@
-# gh pr create 직후 리뷰 루프 의무를 문맥에 상기시키는 PostToolUse hook
+# gh pr create·glab mr create 직후 리뷰 루프 의무를 문맥에 상기시키는 PostToolUse hook
 """review-loop 리마인더 hook (review-loop-reminder 규칙의 배포체).
 
 Claude Code의 PostToolUse(Bash) hook으로 실행되어, 방금 실행된 명령에
-`gh pr create` 세그먼트가 있으면 상수 한 줄(REMINDER)을 additionalContext로
-문맥에 넣는다. 의무 문장의 SSOT는 규칙 파일 `meta/rules/review-loop-reminder.md`이고,
+`gh pr create` 또는 `glab mr create` 세그먼트가 있으면 상수 한 줄(REMINDER)을
+additionalContext로 문맥에 넣는다. 의무 문장의 SSOT는 규칙 파일 `meta/rules/review-loop-reminder.md`이고,
 이 모듈은 PR이 열린 그 순간에 그 의무를 다시 공급할 뿐이다. 아무것도 막지 않는다.
 
 **비주장 (SSOT는 이 docstring, #27 결정 2026-11-01; (c)는 첫 공격에서 정정).**
@@ -28,14 +28,16 @@ Claude Code의 PostToolUse(Bash) hook으로 실행되어, 방금 실행된 명�
     호출은 그 종료와 무관하게 시작 시점에 발화한다(실측 2026-11-01;
     PostToolUseFailure는 배선하지 않았다). 생성은 됐지만 뒤 세그먼트가 실패해
     전체가 nonzero로 끝난 명령에도 없다. `tool_response`는 읽지 않는다.
-(d) `glab mr create`는 #10이 끝날 때까지 매처에 없다.
+(d) `glab mr for`(폐기 예정, 이슈에서 MR을 연다)는 매처에 없다.
 (e) 루프가 실제로 돌았는지는 검증하지 않는다. Stop 시점 검증안은 턴마다
     포지 호출이 드는 비용으로 기각됐다(#27, 2026-10-26).
 (f) `gh pr ready`(드래프트 해제)는 매처에 없다.
 
-매처는 세그먼트의 첫 토큰 `gh`, 둘째 `pr`, 셋째 `create` 또는 그 내장 별칭 `new`이고,
+매처는 세그먼트의 첫 두 토큰 `gh pr` 또는 `glab mr`, 셋째 `create` 또는 그 내장 별칭
+`new`이고(glab 1.108.0에서 `glab mr new` 확인, 2026-11-29),
 같은 토큰화 단위의 그 세그먼트에 토큰 `--help`·`-h`·`--dry-run`이 있으면 발화하지
 않는다(`--dry-run=true`처럼 참값이 붙은 꼴도 같고, `=false`가 붙으면 발화한다).
+glab에는 `--dry-run`이 없어 거부하고 rc 1로 끝나므로(같은 실측) 플래그 집합을 나누지 않았다.
 명령은 바로 앞이 백슬래시가 아닌 백슬래시+개행을 공백으로 이은 뒤 줄마다 토큰화하고,
 여러 줄이면 명령 전체로도 한 번 토큰화한다. 혼자 토큰화되지 않는 줄은 마지막
 따옴표부터 잘라 내며 최대 8회 다시 시도하고(인용된 히어독 본문이 다음 줄로
@@ -68,7 +70,7 @@ REMINDER = (
     f"recorded in the PR body per {RULE_PATH}."
 )
 
-_PR_CREATE = ("gh", "pr")
+_PR_CREATE = frozenset({("gh", "pr"), ("glab", "mr")})
 _CREATE_VERBS = frozenset({"create", "new"})
 _NO_PR_FLAGS = frozenset({"--help", "-h", "--dry-run"})
 # gh(Go pflag)가 불 플래그의 참값으로 받는 문자열. `--dry-run=false`는 PR을 연다.
@@ -127,10 +129,10 @@ def _is_no_pr_flag(token: str) -> bool:
 
 
 def is_pr_create(command: str) -> bool:
-    """명령 문자열에 PR을 여는 `gh pr create`/`gh pr new` 세그먼트가 있는지 판정한다.
+    """명령 문자열에 PR·MR을 여는 `gh pr`/`glab mr`의 `create`/`new` 세그먼트가 있는지 판정한다.
 
     hookio의 세그먼테이션(tokenize · protected_flags · split_segments)으로
-    복합 명령을 나누고, 어느 세그먼트든 첫 세 토큰이 `gh pr create`(또는 `new`)이고
+    복합 명령을 나누고, 어느 세그먼트든 첫 세 토큰이 `gh pr create`·`glab mr create`(또는 `new`)이고
     토큰 `--help`·`-h`·`--dry-run`(참값 `=true` 꼴 포함)이 없으면 참이다. 인용된
     리터럴(`echo "gh pr create"`)은 한 토큰이라 매치되지 않는다.
 
@@ -143,7 +145,7 @@ def is_pr_create(command: str) -> bool:
     for text, tokens in _groups(command):
         for segment in split_segments(tokens, protected_flags(text, len(tokens))):
             if (
-                tuple(segment[:2]) == _PR_CREATE
+                tuple(segment[:2]) in _PR_CREATE
                 and len(segment) > 2
                 and segment[2] in _CREATE_VERBS
                 and not any(_is_no_pr_flag(token) for token in segment[3:])
@@ -166,7 +168,7 @@ def _emit() -> None:
 
 
 def main() -> int:
-    """stdin의 PostToolUse JSON을 읽고 `gh pr create`면 리마인더를 낸다.
+    """stdin의 PostToolUse JSON을 읽고 `gh pr create`·`glab mr create`면 리마인더를 낸다.
 
     Returns:
         종료 코드 (0 통과 — 매치되면 stdout으로 리마인더 JSON, 1 fail-open 경고).

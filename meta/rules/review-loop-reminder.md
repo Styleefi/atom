@@ -24,7 +24,7 @@ memory — #27.)
 
 The `meta/harness/review_loop_reminder/` PostToolUse hook re-supplies the
 obligation at the one moment it can see: when a Bash command containing a
-`gh pr create` (or `gh pr new`) segment without `--help`/`-h`/`--dry-run`
+`gh pr create` or `glab mr create` (or their `new` alias) segment without `--help`/`-h`/`--dry-run`
 has exited 0 (a background call: has been launched), it injects one constant line (`REMINDER` in
 `reminder.py`) as `additionalContext`, restating the obligation, that the
 passes are fresh-context subagents on the model the owner names, that the PR
@@ -44,5 +44,5 @@ create whose `--help`/`-h`/`--dry-run` comes after an argument spanning
 lines; a foreground command that exits
 non-zero (PostToolUse does not fire — a create followed by a failing segment
 gets no reminder; a background call is reminded at
-launch whatever it exits); `glab mr create` until #10; whether a loop
+launch whatever it exits); `glab mr for`; whether a loop
 actually ran; `gh pr ready`.
