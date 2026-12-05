@@ -916,7 +916,7 @@ def _agent_roles(root: Path, listed: set[str]) -> tuple[set[str], list[str]]:
     파일을 읽지 못하거나 열린 frontmatter를 이 checker가 파싱하지 못하면 역할
     여부를 판정할 수 없으므로, 무시하지 않고 그 파일의 위반으로 보고한다. 역할의
     이름은 파일명 stem이며, 플랫폼은 요구하지 않는 `name` == stem을 여기서
-    요구한다.
+    요구한다. `name`이 있는데 `description`이 없는 파일도 위반이다(#237 추가 결정).
 
     Args:
         root: 저장소 루트.
@@ -967,6 +967,10 @@ def _agent_roles(root: Path, listed: set[str]) -> tuple[set[str], list[str]]:
             violations.append(
                 f"{relative}: frontmatter name '{name}' does not equal the file "
                 f"name '{path.stem}' — make them the same"
+            )
+        if data.get("description") is None:
+            violations.append(
+                f"{relative}: frontmatter has a name and no description — add one"
             )
     if unlisted:
         return names | listed, violations

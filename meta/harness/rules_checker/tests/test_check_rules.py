@@ -2428,6 +2428,17 @@ def test_inventory_unlistable_agents_subdirectory_is_one_violation(
     assert violations[1].startswith(".claude/agents/review: cannot be listed")
 
 
+def test_inventory_role_without_description_is_a_violation(tmp_path: Path) -> None:
+    # 행이 있어도 description이 없는 역할 파일은 그 파일의 위반 하나를 낸다.
+    root = make_repo(tmp_path)
+    make_role(root, "helper.md", "---\nname: helper\n---\n\nbody\n")
+    list_role(root, "helper")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents/helper.md: ")
+    assert "no description" in violations[0]
+
+
 def test_inventory_role_name_must_equal_file_stem(tmp_path: Path) -> None:
     # 이름 집합에는 파일명이 들어가므로 행이 있어도 불일치 위반 하나만 남는다.
     root = make_repo(tmp_path)
