@@ -40,10 +40,11 @@ meta/rules/ 아래의 모든 규칙 파일에 대해 다음을 검증한다.
   규칙이 없어도 무조건)과 hook 규칙들의 deployed-to에 있는 모든 훅 커맨드 중
   `-m harness.*`를 참조하는 것이 두 정본 래퍼 템플릿 중 하나와 정확히
   일치하는지 — 규칙 파일 없이 추가된 구식 배선(#31의 exec 패턴)의 재발을 막는다.
-- 인벤토리 커버리지: 오너용 인터페이스 인벤토리(meta/README.md)의 두 표가
+- 인벤토리 커버리지: 오너용 인터페이스 인벤토리(meta/README.md)의 세 표가
   실체와 일치하는지 — `## Rules` 표는 meta/rules/의 규칙 집합과, `## Functional
-  artifacts` 표는 규칙이 뒷받침하지 않는 스킬/하니스/인프라 집합과 양방향으로
-  비교한다. 검증 없는 인벤토리는 검증 없는 규칙과 같은 실패이므로, 인벤토리
+  artifacts` 표는 규칙이 뒷받침하지 않는 스킬/하니스/인프라 집합과, `## Agent
+  roles` 표는 .claude/agents/ 아래(재귀)의 역할 정의 파일 집합과 양방향으로
+  비교한다. 역할 정의는 frontmatter `name`이 파일명과 같은지도 본다(#237). 검증 없는 인벤토리는 검증 없는 규칙과 같은 실패이므로, 인벤토리
   파일 자체의 부재도 위반으로 본다. 다만 아티팩트 분류가 규칙 frontmatter에서
   파생되므로, 규칙 위반이 하나라도 있으면 이 검사는 통째로 미루고 미룬 사실을
   위반으로 남긴다 — 깨진 레지스트리 위의 분류는 틀린 지시를 낳기 때문이다.
@@ -120,10 +121,11 @@ IMPORT_RE = re.compile(r"@meta/rules/\S+\.md")
 
 TEMPLATE_PATH = Path("meta") / "templates" / "CLAUDE.template.md"
 
-# 오너용 인터페이스 인벤토리와 그 두 표의 헤딩(원문 그대로 매치한다).
+# 오너용 인터페이스 인벤토리와 그 세 표의 헤딩(원문 그대로 매치한다).
 INVENTORY_PATH = Path("meta") / "README.md"
 RULES_HEADING = "## Rules"
 ARTIFACTS_HEADING = "## Functional artifacts"
+AGENT_ROLES_HEADING = "## Agent roles"
 
 # 인벤토리 표에서 항목 이름을 뽑는 패턴. 첫 셀의 백틱 토큰만 잡도록 줄 시작에
 # 앵커하며(뒤 컬럼의 `ATOM_*=1` 같은 토큰 배제), 표 정렬 패딩을 흡수한다.
@@ -133,6 +135,9 @@ INVENTORY_ROW_RE = re.compile(r"^\|\s*`([a-z0-9_-]+)`\s*\|", re.MULTILINE)
 SKILLS_DIR = Path(".claude") / "skills"
 HARNESS_DIR = Path("meta") / "harness"
 INFRA_DIR = Path("meta") / "infra"
+
+# 역할 정의 파일의 열거 루트. Claude Code가 재귀로 훑으므로 여기도 재귀다(#237).
+AGENTS_DIR = Path(".claude") / "agents"
 
 
 def find_repo_root() -> Path:
@@ -902,6 +907,56 @@ def _expected_artifacts(root: Path) -> set[str]:
     return artifacts
 
 
+def _agent_roles(root: Path) -> tuple[set[str], set[str], list[str]]:
+    """`.claude/agents/` 아래의 역할 정의 파일을 재귀로 열거한다.
+
+    역할 판정은 Claude Code의 로딩 규칙을 따른다(#237, 공식 문서 2026-12-05 확인):
+    frontmatter가 없거나 `name`이 없는 `.md`는 역할이 아니라 곁에 둔 문서다.
+    파일을 읽지 못하거나 열린 frontmatter를 이 checker가 파싱하지 못하면 역할
+    여부를 판정할 수 없으므로, 무시하지 않고 그 파일의 위반으로 보고한다. 역할의
+    이름은 파일명 stem이며, 플랫폼은 요구하지 않는 `name` == stem을 여기서
+    요구한다.
+
+    Args:
+        root: 저장소 루트.
+
+    Returns:
+        (역할 이름 집합, 판정하지 못한 파일의 stem 집합, 위반 메시지 목록) 튜플.
+        디렉토리가 없으면 셋 다 비어 있다.
+    """
+    names: set[str] = set()
+    undetermined: set[str] = set()
+    violations: list[str] = []
+    for path in sorted((root / AGENTS_DIR).rglob("*.md")):
+        relative = path.relative_to(root).as_posix()
+        try:
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            if not text.startswith("---\n"):
+                continue
+            data, error = parse_frontmatter(text)
+        except Exception as exc:  # noqa: BLE001 — 파일 하나가 비교 전체를 지우지 않게
+            data, error = None, f"cannot be read ({_describe(exc)})"
+        if data is None:
+            undetermined.add(path.stem)
+            violations.append(
+                f"{relative}: {error} — cannot tell whether this is a role "
+                "definition; fix the file"
+            )
+            continue
+        name = data.get("name")
+        if name is None:
+            continue
+        names.add(path.stem)
+        if str(name) != path.stem:
+            violations.append(
+                f"{relative}: frontmatter name '{name}' does not equal the file "
+                f"name '{path.stem}' — make them the same"
+            )
+    return names, undetermined, violations
+
+
 def _diff_section(heading: str, expected: set[str], listed: set[str]) -> list[str]:
     """한 표의 기대 집합과 등재 집합을 양방향으로 비교한다.
 
@@ -930,9 +985,10 @@ def _diff_section(heading: str, expected: set[str], listed: set[str]) -> list[st
 def check_inventory(root: Path) -> list[str]:
     """오너용 인터페이스 인벤토리가 실체를 빠짐없이 반영하는지 검증한다.
 
-    인벤토리(meta/README.md)의 두 표를 각각의 실체 집합과 양방향으로 비교한다.
+    인벤토리(meta/README.md)의 세 표를 각각의 실체 집합과 양방향으로 비교한다.
     v1 시맨틱은 이름 존재 여부만이며, 나머지 컬럼(등급·관여 방식·인터페이스
-    설명)은 사람이 유지한다.
+    설명)은 사람이 유지한다. 역할 정의 파일에 한해 frontmatter `name`과
+    파일명의 일치도 본다(_agent_roles 참조).
 
     Args:
         root: 저장소 루트.
@@ -964,6 +1020,20 @@ def check_inventory(root: Path) -> list[str]:
     violations.extend(
         _diff_section(ARTIFACTS_HEADING, _expected_artifacts(root), listed_artifacts)
     )
+    roles, undetermined, role_violations = _agent_roles(root)
+    listed_roles = set(
+        INVENTORY_ROW_RE.findall(_section_body(text, AGENT_ROLES_HEADING))
+    )
+    # 판정하지 못한 파일의 이름은 어느 방향으로도 지시하지 않는다 — 그 파일의
+    # 위반이 이미 보고되며, "행을 지워라"/"행을 더하라"는 근거 없는 단정이 된다.
+    violations.extend(
+        _diff_section(
+            AGENT_ROLES_HEADING,
+            roles | (undetermined & listed_roles),
+            listed_roles,
+        )
+    )
+    violations.extend(role_violations)
     return violations
 
 
