@@ -48,7 +48,6 @@ secrets.
     Concerns: what the next step must not assume
 
 - `done`: the cause is confirmed by a test that could have ruled it out.
-  Write `Concerns: none`.
 - `done-with-concerns`: confirmed, and one of these holds: nothing in the
   repository should change; more than one fix direction is viable; the
   symptoms have separate causes (report each); `git status` changed.
