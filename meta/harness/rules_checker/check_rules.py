@@ -923,19 +923,19 @@ def _agent_roles(root: Path, listed: set[str]) -> tuple[set[str], list[str]]:
         listed: 인벤토리의 역할 표에 등재된 이름 집합.
 
     Returns:
-        (등재 집합과 비교할 기대 이름 집합, 위반 메시지 목록) 튜플. 디렉토리가
-        없으면 둘 다 비어 있다.
+        (등재 집합과 비교할 기대 이름 집합, 위반 메시지 목록) 튜플.
     """
     names: set[str] = set()
     undetermined: set[str] = set()
     violations: list[str] = []
-    top = root / AGENTS_DIR
-    if not top.is_dir():
-        return names, violations
+    top = os.fspath(root / AGENTS_DIR)
     unlisted: list[OSError] = []
     paths: list[Path] = []
     for directory, _subdirs, files in os.walk(top, onerror=unlisted.append):
         paths.extend(Path(directory) / name for name in files if name.endswith(".md"))
+    absent = (FileNotFoundError, NotADirectoryError)
+    if unlisted and unlisted[0].filename == top and isinstance(unlisted[0], absent):
+        return names, violations
     for error in unlisted:
         violations.append(
             f"{Path(error.filename).relative_to(root).as_posix()}: cannot be listed "

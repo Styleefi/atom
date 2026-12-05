@@ -2406,8 +2406,9 @@ def test_inventory_listed_role_behind_a_dangling_symlink_keeps_its_row(
     assert violations[0].startswith(".claude/agents/ghost.md: cannot be read")
 
 
+@pytest.mark.parametrize("failure", [PermissionError, FileNotFoundError])
 def test_inventory_unlistable_agents_subdirectory_is_one_violation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[OSError]
 ) -> None:
     root = make_repo(tmp_path)
     make_role(root, "review/reviewer.md", role_definition("reviewer"))
@@ -2418,7 +2419,7 @@ def test_inventory_unlistable_agents_subdirectory_is_one_violation(
 
     def scandir(path: str) -> object:
         if os.fspath(path) == locked:
-            raise PermissionError(13, "Permission denied", locked)
+            raise failure(13, "cannot scan", locked)
         return real_scandir(path)
 
     monkeypatch.setattr(os, "scandir", scandir)
@@ -2426,6 +2427,34 @@ def test_inventory_unlistable_agents_subdirectory_is_one_violation(
     assert len(violations) == 2
     assert "'debugger' is missing from the '## Agent roles' section" in violations[0]
     assert violations[1].startswith(".claude/agents/review: cannot be listed")
+
+
+def test_inventory_unreachable_agents_directory_is_one_violation(
+    tmp_path: Path,
+) -> None:
+    try:
+        (tmp_path / "symlink-probe").symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("symlink creation is not permitted on this platform")
+    locked = tmp_path / "locked"
+    (locked / "agents").mkdir(parents=True)
+    locked.chmod(0o600)
+    try:
+        try:
+            (locked / "agents").stat()
+        except OSError:
+            pass
+        else:
+            pytest.skip("mode 600 does not prevent traversal in this environment")
+        root = make_repo(tmp_path)
+        (root / ".claude").mkdir(exist_ok=True)
+        (root / ".claude" / "agents").symlink_to(locked / "agents")
+        list_role(root, "reviewer")
+        violations = check_rules(root)
+    finally:
+        locked.chmod(0o700)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents: cannot be listed")
 
 
 def test_inventory_role_without_description_is_a_violation(tmp_path: Path) -> None:
