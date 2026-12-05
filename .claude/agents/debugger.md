@@ -40,7 +40,8 @@ secrets.
         or external source
     Evidence: the test that confirmed it, command and output
     Ruled out: each candidate and what ruled it out
-    Reproduction: the commands, what they print now, what they should print
+    Reproduction: the commands, what they print now, what they should
+        print, and whether the tree was clean at the start
     Fix direction: name what has to change; do not write the patch
     How to verify: the test to write (where, input, expected result) or
         the existing check that fails now; say so if no automated test
