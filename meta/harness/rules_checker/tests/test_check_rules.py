@@ -16,6 +16,7 @@ meta/README.md를 가져야 한다. 이를 개별 테스트에 떠넘기지 않�
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,28 @@ def _add_inventory_row(root: Path, marker: str, name: str) -> None:
 def list_artifact(root: Path, name: str) -> None:
     """인벤토리의 Functional artifacts 표에 아티팩트를 등재한다."""
     _add_inventory_row(root, ARTIFACTS_MARKER, name)
+
+
+def make_role(root: Path, relative: str, text: str) -> Path:
+    """.claude/agents/ 아래에 파일 하나를 만든다(하위 디렉토리 포함)."""
+    path = root / ".claude" / "agents" / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def role_definition(name: str) -> str:
+    """frontmatter에 name을 가진 최소 역할 정의 본문을 돌려준다."""
+    return f"---\nname: {name}\ndescription: fixture role\n---\n\nbody\n"
+
+
+def list_role(root: Path, name: str) -> None:
+    """인벤토리 끝에 Agent roles 섹션(없으면 만든다)과 역할 행을 덧붙인다."""
+    path = root / "meta" / "README.md"
+    text = path.read_text(encoding="utf-8")
+    if "## Agent roles\n" not in text:
+        text += "\n## Agent roles\n\n| name | behavior |\n| --- | --- |\n"
+    path.write_text(text + f"| `{name}` | fixture |\n", encoding="utf-8")
 
 
 def write_rule(root: Path, name: str, body: str) -> Path:
@@ -2271,6 +2294,220 @@ def test_inventory_tolerates_crlf_and_trailing_space(tmp_path: Path) -> None:
     body = body.replace("## Rules\n", "## Rules  \n").replace("\n", "\r\n")
     (root / "meta" / "README.md").write_bytes(body.encode("utf-8"))
     assert check_rules(root) == []
+
+
+def test_inventory_role_listed_passes(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "debugger.md", role_definition("debugger"))
+    list_role(root, "debugger")
+    assert check_rules(root) == []
+
+
+def test_inventory_missing_role_row(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "debugger.md", role_definition("debugger"))
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert "'debugger' is missing from the '## Agent roles' section" in violations[0]
+
+
+def test_inventory_stale_role_row(tmp_path: Path) -> None:
+    # .claude/agents/ 자체가 없어도 행이 있으면 stale이다.
+    root = make_repo(tmp_path)
+    list_role(root, "ghost-role")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert "'## Agent roles' section lists 'ghost-role'" in violations[0]
+
+
+def test_inventory_without_agents_dir_or_heading_passes(tmp_path: Path) -> None:
+    # 정의 파일이 0개면 헤딩이 없어도 조용하다(문서화된 한정).
+    root = make_repo(tmp_path)
+    assert not (root / ".claude" / "agents").exists()
+    assert check_rules(root) == []
+
+
+def test_inventory_nested_role_is_enumerated(tmp_path: Path) -> None:
+    # Claude Code는 .claude/agents/를 재귀로 훑으므로 열거도 재귀다.
+    root = make_repo(tmp_path)
+    make_role(root, "review/reviewer.md", role_definition("reviewer"))
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert "'reviewer' is missing from the '## Agent roles' section" in violations[0]
+
+
+def test_inventory_agents_file_without_frontmatter_is_not_a_role(
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "README.md", "# notes kept beside the agents\n")
+    assert check_rules(root) == []
+
+
+def test_inventory_agents_file_without_name_is_not_a_role(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "notes.md", "---\ndescription: no name here\n---\n\nbody\n")
+    assert check_rules(root) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "---\nname: broken\ndescription: never closed\n",
+        "---\nname: [unbalanced\n---\n",
+        "---\n- name\n- broken\n---\n",
+    ],
+    ids=["unterminated", "invalid-yaml", "not-a-mapping"],
+)
+def test_inventory_role_with_unparseable_frontmatter_is_a_violation(
+    tmp_path: Path, text: str
+) -> None:
+    # 열린 frontmatter를 못 읽으면 역할인지 판정할 수 없다 — 무시하지 않는다.
+    root = make_repo(tmp_path)
+    make_role(root, "broken.md", text)
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents/broken.md: ")
+
+
+def test_inventory_listed_role_with_unparseable_frontmatter_keeps_its_row(
+    tmp_path: Path,
+) -> None:
+    # 판정하지 못한 파일의 행을 두고 "존재하지 않는다"고 단정하지 않는다.
+    root = make_repo(tmp_path)
+    make_role(root, "broken.md", "---\nname: broken\ndescription: a: b\n---\n")
+    list_role(root, "broken")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents/broken.md: ")
+
+
+def test_inventory_unreadable_agents_file_is_one_violation(tmp_path: Path) -> None:
+    # 읽지 못한 파일 하나의 위반과, 다른 섹션의 위반이 함께 보고된다.
+    root = make_repo(tmp_path)
+    make_role(root, "notes.md", "placeholder")
+    (root / ".claude" / "agents" / "notes.md").write_bytes(b"# notes \xff\xfe\n")
+    make_infra_stack(root, "sandbox")
+    violations = check_rules(root)
+    assert len(violations) == 2
+    assert "'sandbox' is missing" in violations[0]
+    assert violations[1].startswith(".claude/agents/notes.md: cannot be read")
+
+
+def test_inventory_listed_role_behind_a_dangling_symlink_keeps_its_row(
+    tmp_path: Path,
+) -> None:
+    try:
+        (tmp_path / "symlink-probe").symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("symlink creation is not permitted on this platform")
+    root = make_repo(tmp_path)
+    make_role(root, "notes.md", "# notes\n")
+    (root / ".claude" / "agents" / "ghost.md").symlink_to("missing.md")
+    list_role(root, "ghost")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents/ghost.md: cannot be read")
+
+
+@pytest.mark.parametrize("failure", [PermissionError, FileNotFoundError])
+def test_inventory_unlistable_agents_subdirectory_is_one_violation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: type[OSError]
+) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "review/reviewer.md", role_definition("reviewer"))
+    make_role(root, "debugger.md", role_definition("debugger"))
+    list_role(root, "reviewer")
+    locked = str(root / ".claude" / "agents" / "review")
+    real_scandir = os.scandir
+
+    def scandir(path: str) -> object:
+        if os.fspath(path) == locked:
+            raise failure(13, "cannot scan", locked)
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    violations = check_rules(root)
+    assert len(violations) == 2
+    assert "'debugger' is missing from the '## Agent roles' section" in violations[0]
+    assert violations[1].startswith(".claude/agents/review: cannot be listed")
+
+
+def test_inventory_unreachable_agents_directory_is_one_violation(
+    tmp_path: Path,
+) -> None:
+    try:
+        (tmp_path / "symlink-probe").symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("symlink creation is not permitted on this platform")
+    locked = tmp_path / "locked"
+    (locked / "agents").mkdir(parents=True)
+    locked.chmod(0o600)
+    try:
+        try:
+            (locked / "agents").stat()
+        except OSError:
+            pass
+        else:
+            pytest.skip("mode 600 does not prevent traversal in this environment")
+        root = make_repo(tmp_path)
+        (root / ".claude").mkdir(exist_ok=True)
+        (root / ".claude" / "agents").symlink_to(locked / "agents")
+        list_role(root, "reviewer")
+        violations = check_rules(root)
+    finally:
+        locked.chmod(0o700)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents: cannot be listed")
+
+
+def test_inventory_role_without_description_is_a_violation(tmp_path: Path) -> None:
+    # 행이 있어도 description이 없는 역할 파일은 그 파일의 위반 하나를 낸다.
+    root = make_repo(tmp_path)
+    make_role(root, "helper.md", "---\nname: helper\n---\n\nbody\n")
+    list_role(root, "helper")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents/helper.md: ")
+    assert "no description" in violations[0]
+
+
+def test_inventory_role_name_must_equal_file_stem(tmp_path: Path) -> None:
+    # 이름 집합에는 파일명이 들어가므로 행이 있어도 불일치 위반 하나만 남는다.
+    root = make_repo(tmp_path)
+    make_role(root, "debugger.md", role_definition("bug-finder"))
+    list_role(root, "debugger")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents/debugger.md: ")
+    assert "'bug-finder'" in violations[0]
+    assert "'debugger'" in violations[0]
+
+
+def test_inventory_role_row_under_functional_artifacts_fails_both_ways(
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "debugger.md", role_definition("debugger"))
+    list_artifact(root, "debugger")
+    violations = check_rules(root)
+    assert len(violations) == 2
+    assert "'## Functional artifacts' section lists 'debugger'" in violations[0]
+    assert "'debugger' is missing from the '## Agent roles' section" in violations[1]
+
+
+def test_inventory_role_and_artifact_sets_are_not_pooled(tmp_path: Path) -> None:
+    # 같은 이름의 역할과 하니스는 각자의 섹션에 행이 있어야 한다.
+    root = make_repo(tmp_path)
+    make_role(root, "verifier.md", role_definition("verifier"))
+    make_harness_package(root, "verifier")
+    list_role(root, "verifier")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert (
+        "'verifier' is missing from the '## Functional artifacts' section"
+        in violations[0]
+    )
 
 
 def test_main_maps_violations_to_a_nonzero_exit(

@@ -8,16 +8,17 @@ Cross-forge CI parity — the same `harness` job image on both forges, image Pyt
 
 ## Format contract (machine-checked)
 
-The rules checker parses this file, so a few things here are load-bearing. Editing them breaks the check — always loudly, never silently.
+The rules checker parses this file, so a few things here are load-bearing. Editing them breaks the check — loudly, with the one exception stated in the first item.
 
-- The checker looks for two headings, matched exactly as written: `## Rules` and `## Functional artifacts`. Rewording either one detaches its table from verification. (They are written as inline code here on purpose; a line-start copy of a heading would start the parser's slice inside this note.)
-- Within those two sections, an entry row starts with `|` and its **first cell is the name wrapped in backticks**. Only the first cell is read, so backticked tokens in later columns — override markers, commands — are ignored.
+- The checker looks for three headings, matched exactly as written: `## Rules`, `## Functional artifacts`, and `## Agent roles`. Rewording any of them detaches its table from verification. The exception: while no role definition file exists, a reworded or missing `## Agent roles` heading passes quietly, because there is nothing to compare; it fails from the first definition file on. (They are written as inline code here on purpose; a line-start copy of a heading would start the parser's slice inside this note.)
+- Within those three sections, an entry row starts with `|` and its **first cell is the name wrapped in backticks**. Only the first cell is read, so backticked tokens in later columns — override markers, commands — are ignored.
 - **Table header rows must not use backticks** in the first cell, or the header is mistaken for an entry.
 - `###` subheadings are presentational: a slice ends only at the next `##` heading, so grouping a section into subsections does not remove those rows from verification.
 - Names are matched as `[a-z0-9_-]+`. A directory named outside that character set cannot be represented here and would fail the check permanently, so keep artifact directories lowercase kebab or snake case.
 - Artifacts are enumerated from the **direct children** of `.claude/skills/`, `meta/harness/`, and `meta/infra/`. Nested directories are not artifacts. A skill directory counts only once it has a `SKILL.md`, and a harness directory only once it has an `__init__.py`, so a half-built directory is not demanded here until it is a real artifact.
+- Agent roles are enumerated from `.claude/agents/` **recursively**, because that is how Claude Code scans it. A `.md` file there is a role when its frontmatter has a `name`; a file with no frontmatter, or with frontmatter that has no `name`, is documentation kept beside the roles and is not demanded here. A file that cannot be read, or whose frontmatter opens but cannot be parsed, fails the check, since the checker cannot tell which of the two the file is. A role's name is its file name without `.md`.
 
-Child projects: this inventory is a **merge point, not a wholesale take**. When a child adds a local rule, skill, harness, or infra stack, add a row for it here too — the same way a local `claude-md` rule has to be added to the child's own `CLAUDE.md`.
+Child projects: this inventory is a **merge point, not a wholesale take**. When a child adds a local rule, skill, harness, infra stack, or agent role, add a row for it here too — the same way a local `claude-md` rule has to be added to the child's own `CLAUDE.md`.
 
 ## Rules
 
@@ -97,9 +98,16 @@ Disposable environments under `meta/infra/`, brought up only for the duration of
 |---|---|---|---|
 | `gitlab` | on demand, never persistent | `meta/infra/gitlab/run.sh` (entry point; e.g. `./run.sh ./verify_ci.sh`) | Disposable GitLab CE and runner stack for verifying forge-coupled artifacts — the glab adapter and `.gitlab-ci.yml` execution — against a real GitLab instance. |
 
+## Agent roles
+
+Role definition files for Claude Code subagents, under `.claude/agents/`. A role is listed under its file name, and its frontmatter `name` must be the same. No definition file exists yet, so the table has no rows.
+
+| name | behavior |
+|---|---|
+
 ## Verification scope
 
-The checker compares **names only**, in both directions: an artifact on disk with no row here fails, and a row here with nothing behind it fails. Everything else in these tables — tier, vessel, engagement, owner interface, behavior — is written and maintained by hand, and can drift without the checker noticing. Duplicate rows for the same name also pass, since names are compared as sets.
+The checker compares **names**, in both directions: an artifact on disk with no row here fails, and a row here with nothing behind it fails. Everything else in these tables — tier, vessel, engagement, owner interface, behavior — is written and maintained by hand, and can drift without the checker noticing. Duplicate rows for the same name also pass, since names are compared as sets. A role definition whose frontmatter `name` differs from its file name fails, and so does one that has a `name` and no `description`.
 
 That comparison is **skipped entirely on a run where any rule in `meta/rules/` is failing its own checks**, because classifying artifacts means reading rule frontmatter, and doing that against a broken registry produces confidently wrong instructions. The checker says so in its output rather than passing quietly, and the coverage is checked again on the next run once the rules are clean — so a run that reports rule violations is never also a statement that this inventory is accurate.
 
