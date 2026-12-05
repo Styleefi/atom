@@ -52,8 +52,9 @@ secrets.
 - `done-with-concerns`: confirmed, and one of these holds: nothing in the
   repository should change; more than one fix direction is viable; the
   symptoms have separate causes (report each); `git status` changed.
-- `blocked`: no confirmed cause. Keep `Reproduction` and `Ruled out`, and
-  replace the rest with `Blocked because:` and `Unblocked by:`.
+- `blocked`: no confirmed cause. Keep `Reproduction`, `Ruled out` and
+  `Concerns`, and replace the rest with `Blocked because:` and
+  `Unblocked by:`.
 
 ## Boundary
 
