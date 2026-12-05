@@ -107,7 +107,7 @@ Role definition files for Claude Code subagents, under `.claude/agents/`. A role
 
 ## Verification scope
 
-The checker compares **names only**, in both directions: an artifact on disk with no row here fails, and a row here with nothing behind it fails. Everything else in these tables — tier, vessel, engagement, owner interface, behavior — is written and maintained by hand, and can drift without the checker noticing. Duplicate rows for the same name also pass, since names are compared as sets. A role definition whose frontmatter `name` differs from its file name fails, and so does one that has a `name` and no `description`.
+The checker compares **names**, in both directions: an artifact on disk with no row here fails, and a row here with nothing behind it fails. Everything else in these tables — tier, vessel, engagement, owner interface, behavior — is written and maintained by hand, and can drift without the checker noticing. Duplicate rows for the same name also pass, since names are compared as sets. A role definition whose frontmatter `name` differs from its file name fails, and so does one that has a `name` and no `description`.
 
 That comparison is **skipped entirely on a run where any rule in `meta/rules/` is failing its own checks**, because classifying artifacts means reading rule frontmatter, and doing that against a broken registry produces confidently wrong instructions. The checker says so in its output rather than passing quietly, and the coverage is checked again on the next run once the rules are clean — so a run that reports rule violations is never also a statement that this inventory is accurate.
 
