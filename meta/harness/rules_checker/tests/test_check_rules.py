@@ -16,6 +16,7 @@ meta/README.md를 가져야 한다. 이를 개별 테스트에 떠넘기지 않�
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -2391,6 +2392,40 @@ def test_inventory_unreadable_agents_file_is_one_violation(tmp_path: Path) -> No
     assert len(violations) == 2
     assert "'sandbox' is missing" in violations[0]
     assert violations[1].startswith(".claude/agents/notes.md: cannot be read")
+
+
+def test_inventory_listed_role_behind_a_dangling_symlink_keeps_its_row(
+    tmp_path: Path,
+) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "notes.md", "# notes\n")
+    (root / ".claude" / "agents" / "ghost.md").symlink_to("missing.md")
+    list_role(root, "ghost")
+    violations = check_rules(root)
+    assert len(violations) == 1
+    assert violations[0].startswith(".claude/agents/ghost.md: cannot be read")
+
+
+def test_inventory_unlistable_agents_subdirectory_is_one_violation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_repo(tmp_path)
+    make_role(root, "review/reviewer.md", role_definition("reviewer"))
+    make_role(root, "debugger.md", role_definition("debugger"))
+    list_role(root, "reviewer")
+    locked = str(root / ".claude" / "agents" / "review")
+    real_scandir = os.scandir
+
+    def scandir(path: str) -> object:
+        if os.fspath(path) == locked:
+            raise PermissionError(13, "Permission denied", locked)
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    violations = check_rules(root)
+    assert len(violations) == 2
+    assert "'debugger' is missing from the '## Agent roles' section" in violations[0]
+    assert violations[1].startswith(".claude/agents/review: cannot be listed")
 
 
 def test_inventory_role_name_must_equal_file_stem(tmp_path: Path) -> None:

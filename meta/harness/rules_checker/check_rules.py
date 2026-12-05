@@ -66,7 +66,9 @@ test_non_posix_deployed_to_is_rejected에 있다. PR #93 R3의 의미론 경계
 from __future__ import annotations
 
 import json
+import os
 import re
+import stat
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -907,10 +909,9 @@ def _expected_artifacts(root: Path) -> set[str]:
     return artifacts
 
 
-def _agent_roles(root: Path) -> tuple[set[str], set[str], list[str]]:
+def _agent_roles(root: Path, listed: set[str]) -> tuple[set[str], list[str]]:
     """`.claude/agents/` 아래의 역할 정의 파일을 재귀로 열거한다.
 
-    역할 판정은 Claude Code의 로딩 규칙을 따른다(#237, 공식 문서 2026-12-05 확인):
     frontmatter가 없거나 `name`이 없는 `.md`는 역할이 아니라 곁에 둔 문서다.
     파일을 읽지 못하거나 열린 frontmatter를 이 checker가 파싱하지 못하면 역할
     여부를 판정할 수 없으므로, 무시하지 않고 그 파일의 위반으로 보고한다. 역할의
@@ -919,18 +920,31 @@ def _agent_roles(root: Path) -> tuple[set[str], set[str], list[str]]:
 
     Args:
         root: 저장소 루트.
+        listed: 인벤토리의 역할 표에 등재된 이름 집합.
 
     Returns:
-        (역할 이름 집합, 판정하지 못한 파일의 stem 집합, 위반 메시지 목록) 튜플.
-        디렉토리가 없으면 셋 다 비어 있다.
+        (등재 집합과 비교할 기대 이름 집합, 위반 메시지 목록) 튜플. 디렉토리가
+        없으면 둘 다 비어 있다.
     """
     names: set[str] = set()
     undetermined: set[str] = set()
     violations: list[str] = []
-    for path in sorted((root / AGENTS_DIR).rglob("*.md")):
+    top = root / AGENTS_DIR
+    if not top.is_dir():
+        return names, violations
+    unlisted: list[OSError] = []
+    paths: list[Path] = []
+    for directory, _subdirs, files in os.walk(top, onerror=unlisted.append):
+        paths.extend(Path(directory) / name for name in files if name.endswith(".md"))
+    for error in unlisted:
+        violations.append(
+            f"{Path(error.filename).relative_to(root).as_posix()}: cannot be listed "
+            f"({_describe(error)}) — role definitions under it were not checked"
+        )
+    for path in sorted(paths):
         relative = path.relative_to(root).as_posix()
         try:
-            if not path.is_file():
+            if not stat.S_ISREG(path.stat().st_mode):
                 continue
             text = path.read_text(encoding="utf-8")
             if not text.startswith("---\n"):
@@ -954,7 +968,9 @@ def _agent_roles(root: Path) -> tuple[set[str], set[str], list[str]]:
                 f"{relative}: frontmatter name '{name}' does not equal the file "
                 f"name '{path.stem}' — make them the same"
             )
-    return names, undetermined, violations
+    if unlisted:
+        return names | listed, violations
+    return names | (undetermined & listed), violations
 
 
 def _diff_section(heading: str, expected: set[str], listed: set[str]) -> list[str]:
@@ -1020,19 +1036,11 @@ def check_inventory(root: Path) -> list[str]:
     violations.extend(
         _diff_section(ARTIFACTS_HEADING, _expected_artifacts(root), listed_artifacts)
     )
-    roles, undetermined, role_violations = _agent_roles(root)
     listed_roles = set(
         INVENTORY_ROW_RE.findall(_section_body(text, AGENT_ROLES_HEADING))
     )
-    # 판정하지 못한 파일의 이름은 어느 방향으로도 지시하지 않는다 — 그 파일의
-    # 위반이 이미 보고되며, "행을 지워라"/"행을 더하라"는 근거 없는 단정이 된다.
-    violations.extend(
-        _diff_section(
-            AGENT_ROLES_HEADING,
-            roles | (undetermined & listed_roles),
-            listed_roles,
-        )
-    )
+    roles, role_violations = _agent_roles(root, listed_roles)
+    violations.extend(_diff_section(AGENT_ROLES_HEADING, roles, listed_roles))
     violations.extend(role_violations)
     return violations
 
