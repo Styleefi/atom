@@ -2397,6 +2397,10 @@ def test_inventory_unreadable_agents_file_is_one_violation(tmp_path: Path) -> No
 def test_inventory_listed_role_behind_a_dangling_symlink_keeps_its_row(
     tmp_path: Path,
 ) -> None:
+    try:
+        (tmp_path / "symlink-probe").symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("symlink creation is not permitted on this platform")
     root = make_repo(tmp_path)
     make_role(root, "notes.md", "# notes\n")
     (root / ".claude" / "agents" / "ghost.md").symlink_to("missing.md")
