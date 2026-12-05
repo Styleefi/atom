@@ -100,10 +100,11 @@ Disposable environments under `meta/infra/`, brought up only for the duration of
 
 ## Agent roles
 
-Role definition files for Claude Code subagents, under `.claude/agents/`. A role is listed under its file name, and its frontmatter `name` must be the same. No definition file exists yet, so the table has no rows.
+Role definition files for Claude Code subagents, under `.claude/agents/`. A role is listed under its file name, and its frontmatter `name` must be the same. `tier` is the model tier issue #2 assigns the role; the definition's `model` field carries the value that tier maps to (high = `inherit`).
 
-| name | behavior |
-|---|---|
+| name | tier | behavior |
+|---|---|---|
+| `debugger` | high | Finds the root cause of a reported failure, wrong result or slowdown and returns it with evidence, a reproduction and a fix direction. Holds read tools and a shell, no edit tools; does not fix. |
 
 ## Verification scope
 
