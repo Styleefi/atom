@@ -105,6 +105,7 @@ Role definition files for Claude Code subagents, under `.claude/agents/`. A role
 | name | tier | behavior |
 |---|---|---|
 | `debugger` | high | Finds the root cause of a reported failure, wrong result or slowdown and returns it with evidence, a reproduction and a fix direction. Holds read tools and a shell, no edit tools; does not fix. |
+| `implementer` | high | Makes the change its input names, shows it with a check that failed before the change and passes after it, and commits. Holds read and edit tools and a shell; does not push. |
 
 ## Verification scope
 
