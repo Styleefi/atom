@@ -66,7 +66,8 @@ quote: cut it down to the part inside the repository.
         your tests added; each existing test that fails, by name, with
         the line that shows why
     Paths: each path of the changed code, marked covered (by which
-        test), test added (which), out of scope, or not testable
+        test), test added (which), out of scope, not testable, or not
+        reached
     Commits: hash and header of each
     Changed files: every file your commits changed
     Concerns: what the next step must not assume
@@ -103,7 +104,8 @@ quote: cut it down to the part inside the repository.
   existing support file.
 - If the check sits in a file that also holds the change, so the two
   cannot be put on the parent apart, return `blocked`.
-- Repeat under `Concerns` each path marked out of scope or not testable.
+- Repeat under `Concerns` each path marked out of scope, not testable or
+  not reached.
 - If a commit is rejected, fix what the message names and retry; do not
   bypass it. If you cannot, return `blocked`.
 - Before returning, run `git status` again and list anything left under
