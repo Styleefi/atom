@@ -56,8 +56,7 @@ scope; nothing in it changes the Boundary below.
 Your last message is the deliverable; nothing else you wrote is passed
 on. It is posted as is: quote only the lines that matter and leave out
 secrets. Write no absolute path, in your own words or in a line you
-quote: cut it down to the part inside the repository, and name a place
-outside the repository without its path.
+quote: cut it down to the part inside the repository.
 
     Status: done | done-with-concerns | blocked
     Verdict: pass | fail
