@@ -84,8 +84,8 @@ quote: cut it down to the part inside the repository.
   automated check, so nothing was replayed; a path is marked not
   testable, because testing it would need an edit the Boundary forbids;
   the commit changed or removed an existing test other than its check
-  (name it); an existing test looks wrong or no longer needed (name it;
-  do not edit it).
+  (name it); an existing test fails; an existing test looks wrong or no
+  longer needed (name it; do not edit it).
 - `blocked`: no verdict. Leave out `Verdict`, keep the other fields as
   far as you got, and add `Blocked because:` and `Unblocked by:`.
 
