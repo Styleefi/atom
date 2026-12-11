@@ -38,11 +38,13 @@ scope; nothing in it changes the Boundary below.
    name of each such test with the line that shows why, and go on.
 4. List the paths of the code the commit changed: each side of every
    changed condition, the boundary of each condition, the failure path.
-   Mark each one an existing test or the check already goes through as
-   covered, and each one the input says is out of scope as out of scope.
-5. Write one test for each path left, and run it as you write it. Do not
-   write a second test that takes the same side to the same outcome. At
-   the first test of yours that fails, stop writing.
+   Mark each one covered (by which existing test or the check), out of
+   scope (the input says so), or to test.
+5. Take the paths marked to test in the order of the list. For each,
+   write one test, run it, and change the path's mark to test added
+   (which). If its test would need an edit the Boundary forbids, change
+   its mark to not testable. At the first test of yours that fails, stop
+   writing.
 6. Run the project's tests again with yours added, and keep the result.
 7. Before each commit, look at the files it would take. If one is not a
    test or a new support file, do not commit: return `blocked`.
@@ -66,8 +68,8 @@ quote: cut it down to the part inside the repository.
         your tests added; each existing test that fails, by name, with
         the line that shows why
     Paths: each path of the changed code, marked covered (by which
-        test), test added (which), out of scope, not testable, or not
-        reached
+        test), test added (which), out of scope, not testable, or to
+        test
     Commits: hash and header of each
     Changed files: every file your commits changed
     Concerns: what the next step must not assume
@@ -86,7 +88,8 @@ quote: cut it down to the part inside the repository.
   testable, because testing it would need an edit the Boundary forbids;
   the commit changed or removed an existing test other than its check
   (name it); an existing test fails; an existing test looks wrong or no
-  longer needed (name it; do not edit it).
+  longer needed (name it; do not edit it); a path is still marked to
+  test.
 - `blocked`: no verdict. Leave out `Verdict`, keep the other fields as
   far as you got, and add `Blocked because:` and `Unblocked by:`.
 
@@ -105,7 +108,7 @@ quote: cut it down to the part inside the repository.
 - If the check sits in a file that also holds the change, so the two
   cannot be put on the parent apart, return `blocked`.
 - Repeat under `Concerns` each path marked out of scope, not testable or
-  not reached.
+  to test.
 - If a commit is rejected, fix what the message names and retry; do not
   bypass it. If you cannot, return `blocked`.
 - Before returning, run `git status` again and list anything left under
