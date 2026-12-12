@@ -33,7 +33,8 @@ below.
 
 Your last message is the deliverable; nothing else you wrote is passed
 on. It is posted as is: quote only the lines that matter and leave out
-secrets.
+secrets. Write no absolute path, in your own words or in a line you
+quote: cut it down to the part inside the repository.
 
     Status: done | done-with-concerns | blocked
     Changed: each file and what changed in it
