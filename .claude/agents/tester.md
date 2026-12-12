@@ -1,6 +1,6 @@
 ---
 name: tester
-description: Use when a committed change needs its check replayed. Adds tests and commits them; does not change the code under test.
+description: Use when a committed change has to be tested, with or without a check of its own. Adds tests and commits them; does not change the code under test.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: haiku
 skills:
