@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# post-path-guard stand-in
+# post-path-guard의 PATH 대리 실행 파일: 보내려는 글을 검사한 뒤 진짜 CLI를 실행한다.
+# bin/gh와 bin/glab은 내용이 같다(자기 이름으로 대리할 CLI를 정한다). 둘째 줄은
+# 표식이다: 다른 체크아웃의 사본을 진짜 CLI로 잘못 집으면 서로를 끝없이 부른다.
+name="${0##*/}"
+self_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+
+# 진짜 CLI: PATH에서 대리 실행 파일이 아닌 첫 실행 파일. 빈 항목은 현재 폴더다.
+real=""
+IFS=: read -r -d '' -a path_dirs < <(printf '%s:\0' "$PATH")
+for dir in "${path_dirs[@]}"; do
+  candidate="${dir:-.}/$name"
+  if [ ! -x "$candidate" ] || [ -d "$candidate" ]; then
+    continue
+  fi
+  mark=""
+  { IFS= read -r _ && IFS= read -r mark; } <"$candidate" 2>/dev/null
+  if [ "$mark" = "# post-path-guard stand-in" ]; then
+    continue
+  fi
+  real="$candidate"
+  break
+done
+if [ -z "$real" ]; then
+  echo "$name: command not found" >&2
+  exit 127
+fi
+
+# 인자가 표준 입력을 가리키면(check.py의 _STDIN_ARG와 같은 모양) 사본을 떠서
+# 검사기와 진짜 CLI에 같은 내용을 준다. 표준 입력이 파이프나 파일일 때만 읽는다:
+# `-`가 표준 입력을 뜻하지 않는 명령(`-O -`)에서 끝나지 않는 입력을 기다리지 않는다.
+copy=""
+for arg in "$@"; do
+  case "$arg" in
+    - | *[=@]- | -[!-]- | \
+      /dev/stdin | *[=@]/dev/stdin | -[!-]/dev/stdin | \
+      /dev/fd/0 | *[=@]/dev/fd/0 | -[!-]/dev/fd/0)
+      if [ -p /dev/stdin ] || [ -f /dev/stdin ]; then
+        if copy="$(mktemp 2>/dev/null)"; then
+          trap 'rm -f "$copy"' EXIT
+          if ! cat >"$copy"; then
+            echo "[post-path-guard] standard input could not be copied whole; $name was not run" >&2
+            exit 1
+          fi
+        else
+          copy=""
+          echo "[post-path-guard] not checked (standard input could not be copied)" >&2
+        fi
+      fi
+      break
+      ;;
+  esac
+done
+
+meta_dir="$(CDPATH= cd -- "$self_dir/../../.." && pwd -P)"
+if command -v uv >/dev/null 2>&1; then
+  # 모듈이 아니라 파일로, 격리 모드(-I)로 실행한다: `-m`은 호출자의 현재 폴더를
+  # 모듈 검색 맨 앞에 두어서, 거기에 `harness`가 있으면 그쪽 코드가 실행된다.
+  uv run --quiet --project "$meta_dir" \
+    python -I "$self_dir/../check.py" "$name" "$@" <"${copy:-/dev/null}"
+  status=$?
+  if [ "$status" -eq 42 ]; then
+    exit 42
+  fi
+  if [ "$status" -ne 0 ]; then
+    echo "[post-path-guard] not checked (the check exited $status)" >&2
+  fi
+else
+  echo "[post-path-guard] not checked (uv not found)" >&2
+fi
+
+if [ -n "$copy" ]; then
+  "$real" "$@" <"$copy"
+  exit $?
+fi
+exec "$real" "$@"
