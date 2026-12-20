@@ -430,3 +430,15 @@ def test_every_part_that_names_a_file_is_read(tmp_path, monkeypatch):
     (tmp_path / "f").write_text("see /home/kim/x\n", encoding="utf-8")
     result = _scan(["api", "x", "-Fbody=@f"])
     assert [h.source for h in result.hits] == ["f"]
+
+
+@pytest.mark.parametrize(
+    "arg", ["-m/tmp/build.log failed at step 3", "-b/root/.cache/x is stale"]
+)
+def test_root_glued_to_a_one_letter_flag_is_a_hit(arg):
+    assert _scan(["issue", "comment", "1", arg]).count == 1
+
+
+def test_slug_at_the_start_of_an_argument_is_a_hit():
+    body = "-home-kim-project-foo is the memory dir"
+    assert _scan(["issue", "comment", "1", "--body", body]).count == 1
