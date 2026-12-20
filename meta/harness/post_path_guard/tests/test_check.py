@@ -441,6 +441,35 @@ def test_root_glued_to_a_one_letter_flag_is_a_hit(arg):
     assert _scan(["issue", "comment", "1", arg]).count == 1
 
 
+@pytest.mark.parametrize(
+    "text", ["gcc -o/tmp/out main.c", "cc -I/root/inc a.c", "x\n-o/tmp/out"]
+)
+def test_root_glued_to_a_flag_inside_text_is_a_hit(text):
+    assert _scan(["issue", "comment", "1", "--body", text]).count == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["a-b/tmp/x", "x--o/tmp/y", "at-home-x/tmp/y", "https://h/-o/tmp/x", "a.-o/tmp/x"],
+)
+def test_root_after_a_hyphenated_word_is_not_a_hit(text):
+    assert _scan(["issue", "comment", "1", "--body", text]).count == 0
+
+
+@pytest.mark.parametrize("text", ["-b/srv/acct/kim/x.log", "cc -I/srv/acct/kim/inc"])
+def test_runtime_value_glued_to_a_one_letter_flag_is_a_hit(text):
+    values = check.runtime_values({"HOME": "/srv/acct/kim"}, None)
+    assert _scan(["issue", "comment", "1", "--body", text], values=values).count == 1
+
+
+def test_runtime_value_after_a_hyphenated_word_is_not_a_hit():
+    values = check.runtime_values({"HOME": "/srv/acct/kim"}, None)
+    for text in ("a-b/srv/acct/kim/x", "https://h/-o/srv/acct/kim/x"):
+        assert (
+            _scan(["issue", "comment", "1", "--body", text], values=values).count == 0
+        )
+
+
 def test_slug_at_the_start_of_an_argument_is_a_hit():
     body = "-home-kim-project-foo is the memory dir"
     assert _scan(["issue", "comment", "1", "--body", body]).count == 1

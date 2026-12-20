@@ -45,7 +45,7 @@ _HOME = re.compile(r"[/\\](?:home|Users)(?:/|\\{1,2})[\w.$-]+")
 # 거른다. 콜론 뒤(`log:/tmp/x`, `PATH=/usr/bin:/tmp/x`)와 `file://` 뒤는 경로의
 # 시작으로 본다. 글자로 적힌 `\n`·`\t`·`\r` 바로 뒤는 줄·칸의 시작으로 본다(JSON 본문).
 _ROOTS = re.compile(
-    r"(?:(?<![\w./~-])|(?<=\\[ntr])|(?<=file://)|(?<=^-[A-Za-z]))"
+    r"(?:(?<![\w./~-])|(?<=\\[ntr])|(?<=file://)|(?<=(?<![\w./~-])-[A-Za-z]))"
     r"(?:/root/|/tmp/|/var/tmp/|/run/user/|/mnt/[a-z]/|/var/folders/|/private/)[\w.-]"
 )
 
@@ -125,7 +125,9 @@ def find_hits(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
     spans = [m.span() for pattern in _PATTERNS for m in pattern.finditer(text)]
     for value in values:
         # 경로 낱말의 경계에서만: `/root`가 `contents/rootfs`에 걸리면 안 된다.
-        literal = re.compile(rf"(?<![\w.~-]){re.escape(value)}(?![\w-])")
+        literal = re.compile(
+            rf"(?:(?<![\w.~-])|(?<=(?<![\w./~-])-[A-Za-z])){re.escape(value)}(?![\w-])"
+        )
         spans.extend(m.span() for m in literal.finditer(text))
     merged: list[tuple[int, int]] = []
     for start, end in sorted(spans):
