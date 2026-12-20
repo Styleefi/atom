@@ -256,6 +256,9 @@ def test_dash_argument_does_not_wait_on_a_stdin_that_is_no_pipe(real):
         ["issue", "comment", "1", "-F-"],
         ["issue", "comment", "1", "--body-file", "/dev/stdin"],
         ["api", "x", "--input=/dev/fd/0"],
+        ["issue", "comment", "1", "-F", "/proc/self/fd/0"],
+        ["issue", "comment", "1", "-F", "/dev/fd/00"],
+        ["issue", "comment", "1", "--body-file=x/dev/stdinX"],
     ],
 )
 def test_attached_and_device_stdin_shapes_are_checked(real, args):
@@ -369,3 +372,16 @@ def test_block_holds_when_stderr_is_closed(real, tmp_path, redirect):
         check=False,
     )
     assert _calls(real) == [], done
+
+
+def test_short_flag_of_more_than_one_byte_still_gets_stdin_checked(real):
+    # 로캘이 C이면 셸의 `?`는 한 바이트다. 사본을 뜨는 조건이 글자 수에 기대면 안 된다.
+    args = ["issue", "comment", "1", "-é-"]
+    done = _run(real, args, stdin="see /home/kim/x\n", env={"LC_ALL": "C"})
+    assert done.returncode == 42 and _calls(real) == []
+
+
+def test_output_to_stdout_by_name_is_not_refused(real):
+    args = ["release", "download", "v1", "-O", "/dev/stdout"]
+    done = _run(real, args)
+    assert done.returncode == 0 and [c["argv"] for c in _calls(real)] == [args]

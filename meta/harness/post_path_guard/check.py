@@ -8,13 +8,8 @@
 않는다. 그 밖의 코드(이 모듈의 예외 포함)는 "검사하지 못함"이고 대리 실행
 파일은 진짜 CLI를 그대로 실행한다(규칙 파일의 fail-open 선언).
 
-하위 명령과 플래그의 이름을 읽지 않는다. 모든 인자를 같은 규칙으로 본다.
-
-- 인자(또는 그 일부)가 존재하는 일반 파일을 가리키면 글자는 넘기고 내용을 본다.
-- 그 밖의 인자는 글자 그대로 본다.
-- 인자가 표준 입력을 가리키면(`-`, `--flag=-`, `-F-`, `key=@-`, `/dev/stdin`)
-  표준 입력을 본다(대리 실행 파일이 사본을 넘긴다).
-- 파일도 폴더도 아닌 것(FIFO, 프로세스 치환)은 읽으면 내용이 사라지므로 거부한다.
+하위 명령과 플래그의 이름을 읽지 않는다. 인자와 파일, 표준 입력을 다루는 사례는
+`tests/`에 있다.
 """
 
 from __future__ import annotations
@@ -32,6 +27,9 @@ EXIT_BLOCK = 42
 
 OVERRIDE_ENV = "ATOM_PATH_REVIEWED"
 
+# 대리 실행 파일이 표준 입력의 사본을 떠서 검사기의 표준 입력으로 줄 때 세운다.
+STDIN_ENV = "POST_PATH_GUARD_STDIN"
+
 # 이보다 큰 파일은 본문일 수 없다고 본다. 실측한 본문 한도는 GitHub 65,536자,
 # GitLab 1 MiB이고, `--input`의 JSON은 이스케이프로 본문의 여러 배가 될 수 있다.
 MAX_BYTES = 8 * 1024 * 1024
@@ -44,9 +42,10 @@ _EXCERPT = 120
 _HOME = re.compile(r"[/\\](?:home|Users)(?:/|\\{1,2})[\w.$-]+")
 
 # 알려진 루트. 앞 글자 조건은 URL(`https://host/tmp/x`)과 상대 경로(`a/tmp/b`)를
-# 거른다. 콜론 뒤(`log:/tmp/x`, `PATH=/usr/bin:/tmp/x`)는 경로의 시작으로 본다. 글자로 적힌 `\n`·`\t`·`\r` 바로 뒤는 줄·칸의 시작으로 본다(JSON 본문).
+# 거른다. 콜론 뒤(`log:/tmp/x`, `PATH=/usr/bin:/tmp/x`)와 `file://` 뒤는 경로의
+# 시작으로 본다. 글자로 적힌 `\n`·`\t`·`\r` 바로 뒤는 줄·칸의 시작으로 본다(JSON 본문).
 _ROOTS = re.compile(
-    r"(?:(?<![\w./~-])|(?<=\\[ntr]))"
+    r"(?:(?<![\w./~-])|(?<=\\[ntr])|(?<=file://))"
     r"(?:/root/|/tmp/|/var/tmp/|/run/user/|/mnt/[a-z]/|/var/folders/|/private/)[\w.-]"
 )
 
@@ -56,9 +55,7 @@ _SLUG = re.compile(r"(?<!\w)-(?:home|Users)-[A-Za-z0-9_]+-")
 
 _PATTERNS = (_HOME, _ROOTS, _SLUG)
 
-# 표준 입력을 가리키는 인자. bin/gh의 case 문과 같은 모양이어야 한다(대리 실행
-# 파일이 사본을 뜨는 조건과 검사기가 그것을 읽는 조건이 갈리면 안 된다).
-_STDIN_ARG = re.compile(r"(?:.*[=@]|-[^-])?(?:-|/dev/stdin|/dev/fd/0)", re.DOTALL)
+_FD_NAME = re.compile(r"/dev/(stdin|stdout|stderr|tty)|/(?:dev|proc/self)/fd/(\d+)")
 
 
 @dataclass(frozen=True)
@@ -141,14 +138,26 @@ def _candidates(arg: str) -> list[str]:
         out.append(arg.split("=", 1)[1])
     if "@" in arg:
         out.append(arg.split("@", 1)[1])
-    if len(arg) > 2 and arg[0] == "-" and arg[1] != "-":
+    if len(arg) > 2 and arg[0] == "-" and arg[1].isalpha():
         out.append(arg[2:])
     return [c for c in out if c]
 
 
-def reads_stdin(arg: str) -> bool:
-    """인자가 표준 입력을 가리키는가."""
-    return _STDIN_ARG.fullmatch(arg) is not None
+def _descriptor(arg: str) -> str | None:
+    """인자의 후보 가운데 호출자의 디스크립터 이름이 있으면 그 종류를 돌려준다.
+
+    Returns:
+        "named"(표준 입력이거나 출력·터미널: 열지 않는다),
+        "refuse"(그 밖의 디스크립터: 프로세스 치환), 그런 후보가 없으면 None.
+    """
+    for candidate in _candidates(arg):
+        if candidate == "-":
+            return "named"
+        match = _FD_NAME.fullmatch(candidate)
+        if match:
+            number = match.group(2)
+            return "named" if number is None or int(number) <= 2 else "refuse"
+    return None
 
 
 def _add_hits(result: Scan, source: str, text: str, values: Sequence[str]) -> None:
@@ -186,41 +195,51 @@ def _text_of(data: bytes) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
-def scan(args: Sequence[str], stdin: bytes, values: Sequence[str]) -> Scan:
-    """한 호출의 모든 인자를 검사한다.
+def scan(args: Sequence[str], stdin: bytes | None, values: Sequence[str]) -> Scan:
+    """한 호출을 검사한다.
 
     Args:
         args: CLI 이름을 뺀 인자들.
-        stdin: 표준 입력의 사본. 인자가 표준 입력을 가리킬 때만 본다.
+        stdin: 대리 실행 파일이 뜬 표준 입력의 사본. 뜨지 않았으면 None.
         values: 글자 그대로 찾을 실행 시점 값들.
 
     Returns:
         찾은 경로와 거부한 인자.
     """
     result = Scan()
-    stdin_done = False
+    if stdin is not None:
+        text = _text_of(stdin)
+        if text is not None:
+            _add_hits(result, "stdin", text, values)
     for index, arg in enumerate(args, start=1):
-        if reads_stdin(arg):
-            if not stdin_done:
-                stdin_done = True
-                text = _text_of(stdin)
-                if text is not None:
-                    _add_hits(result, "stdin", text, values)
+        kind = _descriptor(arg)
+        if kind == "refuse":
+            result.refused.append(arg)
             continue
-        existing = next((c for c in _candidates(arg) if os.path.exists(c)), None)
-        if existing is not None and not os.path.isdir(existing):
-            if os.path.realpath(existing) == os.path.realpath(os.devnull):
-                continue
-            if not os.path.isfile(existing):
-                result.refused.append(existing)
-                continue
-            was_read, text = _file_text(existing)
-            if was_read:
-                if text is not None:
-                    _add_hits(result, existing, text, values)
-                continue
+        if kind is None and _scan_named_file(result, arg, values):
+            continue
         _add_hits(result, f"argument {index}", arg, values)
     return result
+
+
+def _scan_named_file(result: Scan, arg: str, values: Sequence[str]) -> bool:
+    """인자의 후보 가운데 읽을 수 있는 첫 일반 파일의 내용을 검사한다."""
+    special = None
+    for candidate in _candidates(arg):
+        if not os.path.exists(candidate) or os.path.isdir(candidate):
+            continue
+        if os.path.isfile(candidate):
+            was_read, text = _file_text(candidate)
+            if was_read:
+                if text is not None:
+                    _add_hits(result, candidate, text, values)
+                return True
+        elif os.path.realpath(candidate) != os.path.realpath(os.devnull):
+            special = special or candidate
+    if special is not None:
+        result.refused.append(special)
+        return True
+    return False
 
 
 def _report(cli: str, result: Scan, released: str | None) -> str:
@@ -260,7 +279,7 @@ def _report(cli: str, result: Scan, released: str | None) -> str:
 def decide(
     cli: str,
     args: Sequence[str],
-    stdin: bytes,
+    stdin: bytes | None,
     env: Mapping[str, str],
     values: Sequence[str],
 ) -> int:
@@ -269,7 +288,7 @@ def decide(
     Args:
         cli: 대리하는 CLI의 이름(메시지용).
         args: CLI 이름을 뺀 인자들.
-        stdin: 표준 입력의 사본.
+        stdin: 표준 입력의 사본. 없으면 None.
         env: 환경 변수(해제 값을 읽는다).
         values: 글자 그대로 찾을 실행 시점 값들.
 
@@ -296,8 +315,8 @@ def main(argv: Sequence[str]) -> int:
         sys.stderr.reconfigure(errors="replace")
     try:
         cli, args = (argv[0], argv[1:]) if argv else ("gh", [])
-        stdin = b""
-        if any(reads_stdin(arg) for arg in args):
+        stdin = None
+        if os.environ.get(STDIN_ENV) == "1":
             stdin = sys.stdin.buffer.read(MAX_BYTES + 1)
         repo_root = Path(__file__).resolve().parents[3]
         return decide(

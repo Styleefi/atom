@@ -16,28 +16,12 @@ The SessionStart hook (`meta/harness/post_path_guard/`) writes one line to the
 session's environment file: it puts `meta/harness/post_path_guard/bin/` first
 on `PATH`. From then on every `gh` and `glab` a Bash call of that session
 runs — in a loop, behind a variable, inside `$( )`, from a subagent — is the
-stand-in in that directory. The stand-in checks what it was given, then
-replaces itself with the real CLI, with the same arguments, standard input and
-working directory. On a hit it prints what it found and exits 42 without
-running the real CLI.
+stand-in in that directory.
 
-The check reads no subcommand or flag name, so a new command needs no entry:
-
-- Every argument of every call is checked, reads included.
-- An argument that names an existing regular file — whole, after its first
-  `=`, after its first `@`, or after a two-character flag — is not checked as
-  text; the file's content is. A file over 8 MiB or holding a NUL byte is not
-  a body and is not checked.
-- Any other argument is checked as text, a directory's name and a path that
-  does not exist yet included: a clone or download destination under a listed
-  root is a hit, and is released like any other.
-- An argument that names standard input — `-`, `/dev/stdin` or `/dev/fd/0`,
-  alone or after `=`, `@` or a two-character flag — means standard input: when
-  it is a pipe or a file it is copied, checked and handed on. Any other
-  standard input is left to the real CLI unread, because `-` does not always
-  mean standard input and an input that never ends would hang the call.
-- A source that is neither a regular file nor a directory (a FIFO, a process
-  substitution) cannot be read twice and is refused.
+The check reads no subcommand or flag name, so a new command needs no entry.
+For cases of what it does with an argument, a file an argument names and
+standard input, see the tests in `meta/harness/post_path_guard/tests/`
+(`test_check.py`, `test_shim.py`).
 
 What counts as a local path: a home-directory shape (`home` or `Users` between
 separators, then a name; forward slash, backslash or doubled backslash;
@@ -60,8 +44,9 @@ the top of the post what was cut or replaced.
 Limits, stated as they are:
 
 - The guard runs only in a session whose SessionStart hook ran with this rule
-  present. A session started earlier, a session without `uv`, and a `PATH`
-  set again inside a command run the real CLI unchecked and print nothing.
+  present. A session started earlier, a session without `uv`, a `PATH` set
+  again inside a command, and a working tree switched to a commit that lacks
+  the stand-ins run the real CLI unchecked and print nothing.
   Two tests notice some of this: the stand-ins are executable and identical,
   and, inside a session, `gh` and `glab` resolve to a stand-in.
 - The real CLI called by its full path, a post made with another program
@@ -69,9 +54,12 @@ Limits, stated as they are:
 - An argument whose text is itself the path of an existing file is taken for
   a file to read, so that path is sent unchecked when the CLI treats the
   argument as text.
-- A file named in a shape other than the four above (flags grouped before the
-  name, a name with a suffix the CLI strips) is checked as text only, and
-  standard input a command reads without an argument naming it is not checked.
+- A file over 8 MiB or holding a NUL byte is not a body and is not checked.
+- A file can go unread, its name checked as text only, when the check does
+  not find the name in the argument (flags grouped before the name, a name
+  with a suffix the CLI strips), and standard input can go unchecked when a
+  command reads it without an argument naming it or under a name the stand-in
+  does not know (`/dev/./stdin`).
 - When an argument names standard input and the CLI does not read it, a piped
   standard input is consumed all the same; a loop reading from that pipe sees
   it end.

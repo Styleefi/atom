@@ -101,7 +101,7 @@ def test_runtime_values_drop_short_and_missing(tmp_path):
 # ---------- 인자 규칙 ----------
 
 
-def _scan(args, stdin=b"", values=()):
+def _scan(args, stdin=None, values=()):
     return check.scan(args, stdin, values)
 
 
@@ -144,14 +144,20 @@ def test_directory_argument_is_text(tmp_path):
     assert len(_scan(["repo", "clone", "o/r", str(tmp_path)]).hits) == 1
 
 
-def test_stdin_is_scanned_for_dash_arguments():
-    for args in (["api", "x", "--input", "-"], ["api", "x", "-F", "body=@-"]):
+def test_given_stdin_is_scanned_once_whatever_the_arguments():
+    # 사본을 뜰지는 대리 실행 파일이 정한다. 검사기는 받은 사본을 본다.
+    for args in (
+        ["api", "x", "--input", "-"],
+        ["api", "x", "-F", "body=@-", "--input", "-"],
+        ["issue", "comment", "1", "-F", "/proc/self/fd/0"],
+        ["issue", "view", "1"],
+    ):
         result = _scan(args, stdin=b"a\nb /home/kim/x\n")
-        assert [(h.source, h.line) for h in result.hits] == [("stdin", 2)]
+        assert [(h.source, h.line) for h in result.hits] == [("stdin", 2)], args
 
 
-def test_stdin_is_ignored_without_dash():
-    assert _scan(["issue", "view", "1"], stdin=b"/home/kim/x").hits == []
+def test_no_stdin_given_means_none_scanned():
+    assert _scan(["api", "x", "--input", "-"]).count == 0
 
 
 def test_fifo_is_refused(tmp_path):
@@ -191,7 +197,7 @@ def test_unreadable_bytes_do_not_raise(tmp_path):
 # ---------- 판정 ----------
 
 
-def _main(args, env=None, stdin=b"", capsys=None):
+def _main(args, env=None, stdin=None, capsys=None):
     return check.decide("gh", args, stdin, env or {}, ())
 
 
@@ -277,20 +283,41 @@ def test_root_after_a_colon_is_a_hit(text):
         "/dev/stdin",
         "--input=/dev/stdin",
         "-F/dev/fd/0",
+        "/dev/fd/00",
+        "/proc/self/fd/0",
+        "--body-file=/proc/self/fd/0",
     ],
 )
-def test_stdin_shapes(arg):
-    assert check.reads_stdin(arg)
+def test_argument_naming_stdin_is_neither_text_nor_a_file(arg):
+    # 검사기 자신의 표준 입력은 호출자의 것이 아니다: 이 이름들을 열어 보지 않는다.
     result = _scan(["issue", "comment", "1", arg], stdin=b"see /home/kim/x\n")
     assert [(h.source, h.line) for h in result.hits] == [("stdin", 1)]
     assert result.refused == []
 
 
 @pytest.mark.parametrize(
-    "arg", ["--", "---", "a-", "-F", "--body=x-", "/dev/stdin2", ""]
+    "arg", ["/dev/stdout", "-O/dev/stderr", "--output=/dev/fd/1", "/dev/tty"]
 )
-def test_not_stdin_shapes(arg):
-    assert not check.reads_stdin(arg)
+def test_output_and_terminal_names_are_left_alone(arg):
+    result = _scan(["release", "download", "v1", "-O", arg])
+    assert result.count == 0 and result.refused == []
+
+
+@pytest.mark.parametrize("arg", ["/dev/fd/63", "-F/dev/fd/3", "body=@/proc/self/fd/63"])
+def test_other_descriptors_are_refused(arg):
+    # 프로세스 치환(`<(명령)`)이 이 이름으로 온다: 읽으면 내용이 사라진다.
+    assert _scan(["issue", "comment", "1", "-F", arg]).refused != []
+
+
+def test_text_starting_with_a_dash_and_a_space_is_not_a_flag(tmp_path):
+    existing = tmp_path / "exists.txt"
+    existing.write_text("clean", encoding="utf-8")
+    assert _scan(["issue", "comment", "1", "--body", f"- {existing}"]).count == 1
+
+
+@pytest.mark.parametrize("text", ["file:///tmp/x/y.log", "file:///root/secret"])
+def test_root_in_a_file_url_is_a_hit(text):
+    assert check.find_hits(text, ()) != []
 
 
 def test_unreadable_file_is_checked_as_text(tmp_path):
@@ -320,3 +347,45 @@ def test_block_stands_when_stderr_cannot_be_written(monkeypatch):
 
     monkeypatch.setattr(check.sys, "stderr", Closed())
     assert _main(["issue", "comment", "1", "-b", "at /home/kim/x"]) == check.EXIT_BLOCK
+
+
+# ---------- 리뷰 루프 1라운드의 산문 공격에서 나온 것 ----------
+
+
+@pytest.mark.parametrize(
+    "body", ["see /home/kim/x @-", "/home/kim/x@/dev/stdout", "a=/home/kim/x=-"]
+)
+def test_text_ending_like_a_descriptor_name_is_still_checked(body):
+    assert _scan(["issue", "comment", "1", "--body", body]).count == 1
+
+
+def test_a_directory_named_by_the_whole_argument_does_not_hide_a_file(
+    tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "x=f").mkdir()
+    (tmp_path / "f").write_text("see /home/kim/x", encoding="utf-8")
+    result = _scan(["issue", "comment", "1", "x=f"])
+    assert [(h.source, h.line) for h in result.hits] == [("f", 1)]
+
+
+# ---------- 두 번째 산문 공격에서 나온 것 ----------
+
+
+@pytest.mark.parametrize(
+    "arg", ["--body=/home/kim/x@/dev/null", "/home/kim/a@/dev/null"]
+)
+def test_null_device_in_one_part_does_not_excuse_the_text(arg):
+    result = _scan(["issue", "comment", "1", arg])
+    assert result.count == 1 and result.refused == []
+
+
+def test_unreadable_whole_name_does_not_hide_a_readable_part(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "e=c").write_text("x", encoding="utf-8")
+    (tmp_path / "e=c").chmod(0)
+    if os.access(tmp_path / "e=c", os.R_OK):
+        pytest.skip("권한을 무시하는 사용자(root)")
+    (tmp_path / "c").write_text("see /home/kim/x", encoding="utf-8")
+    result = _scan(["issue", "comment", "1", "e=c"])
+    assert [(h.source, h.line) for h in result.hits] == [("c", 1)]
