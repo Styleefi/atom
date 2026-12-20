@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 import pytest
 
@@ -461,12 +462,20 @@ def test_file_named_after_a_key_with_a_space_is_still_read(tmp_path, monkeypatch
     assert [h.source for h in result.hits] == ["body.md"]
 
 
-@pytest.mark.parametrize("shape", ["{f}", "--body={f}", "-b{f}"])
-def test_scope_boundary_file_name_is_not_matched(tmp_path, shape):
-    """범위 경계(PR #252): 이 세 꼴에서 읽은 파일의 이름은 패턴에 맞춰 보지 않는다."""
+_BOUNDARY_HEADS = ["", "@", "body=@", "-b", "-b=", "--body="]
+
+
+@pytest.mark.parametrize("head", _BOUNDARY_HEADS)
+def test_scope_boundary_file_name_is_not_matched(tmp_path, head):
+    """범위 경계(PR #252): 이 머리 뒤에서 읽은 파일의 이름은 패턴에 맞춰 보지 않는다."""
     note = tmp_path / "note.txt"
     note.write_text("clean\n", encoding="utf-8")
-    assert _scan(["issue", "comment", "1", shape.format(f=note)]).count == 0
+    assert _scan(["issue", "comment", "1", f"{head}{note}"]).count == 0
+
+
+def test_scope_boundary_heads_cover_every_file_head_branch():
+    for branch in check._FILE_HEAD.pattern.split("|"):
+        assert any(re.fullmatch(branch, head) for head in _BOUNDARY_HEADS), branch
 
 
 @pytest.mark.parametrize("shape", ["body={f}", "--body=see@{f}"])
