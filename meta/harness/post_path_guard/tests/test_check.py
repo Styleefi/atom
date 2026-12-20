@@ -392,6 +392,17 @@ def test_unreadable_whole_name_does_not_hide_a_readable_part(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize(
+    "arg",
+    ["built in /home/kim/proj; details @notes.md", "/home/kim/a=notes.md"],
+)
+def test_text_before_a_named_file_is_checked(tmp_path, monkeypatch, arg):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "notes.md").write_text("clean\n", encoding="utf-8")
+    result = _scan(["issue", "comment", "1", "--body", arg])
+    assert [h.source for h in result.hits] == ["argument 5"]
+
+
+@pytest.mark.parametrize(
     "body",
     [
         r'{"body":"log at \/home\/kim\/proj\/out.txt"}',
@@ -403,3 +414,19 @@ def test_escaped_slashes_in_a_file_are_a_hit(tmp_path, monkeypatch, body):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "in.json").write_text(body, encoding="utf-8")
     assert _scan(["api", "x", "--input", "in.json"]).count == 1
+
+
+def test_text_before_the_longest_named_file_is_what_is_checked(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "v1.md").write_text("clean\n", encoding="utf-8")
+    real = tmp_path / "notes=v1.md"
+    real.write_text("clean\n", encoding="utf-8")
+    assert _scan(["issue", "create", f"-F{real}"]).count == 0
+
+
+def test_every_part_that_names_a_file_is_read(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "body=@f").write_text("clean\n", encoding="utf-8")
+    (tmp_path / "f").write_text("see /home/kim/x\n", encoding="utf-8")
+    result = _scan(["api", "x", "-Fbody=@f"])
+    assert [h.source for h in result.hits] == ["f"]

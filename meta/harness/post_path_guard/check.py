@@ -143,7 +143,7 @@ def _candidates(arg: str) -> list[str]:
         out.append(arg.split("@", 1)[1])
     if len(arg) > 2 and arg[0] == "-" and arg[1].isalpha():
         out.append(arg[2:])
-    return [c for c in out if c]
+    return sorted((c for c in out if c), key=len, reverse=True)
 
 
 def _descriptor(arg: str) -> str | None:
@@ -220,26 +220,36 @@ def scan(args: Sequence[str], stdin: bytes | None, values: Sequence[str]) -> Sca
         if kind == "refuse":
             result.refused.append(arg)
             continue
-        if kind is None and _scan_named_file(result, arg, values):
+        source = f"argument {index}"
+        if kind is None and _scan_named_file(result, source, arg, values):
             continue
-        _add_hits(result, f"argument {index}", arg, values)
+        _add_hits(result, source, arg, values)
     return result
 
 
-def _scan_named_file(result: Scan, arg: str, values: Sequence[str]) -> bool:
-    """인자의 후보 가운데 읽을 수 있는 첫 일반 파일의 내용을 검사한다."""
+def _scan_named_file(
+    result: Scan, source: str, arg: str, values: Sequence[str]
+) -> bool:
+    """인자의 후보 가운데 읽을 수 있는 일반 파일의 내용을 검사한다."""
     special = None
+    found = False
     for candidate in _candidates(arg):
         if not os.path.exists(candidate) or os.path.isdir(candidate):
             continue
         if os.path.isfile(candidate):
             was_read, text = _file_text(candidate)
-            if was_read:
-                if text is not None:
-                    _add_hits(result, candidate, text, values)
-                return True
+            if not was_read:
+                continue
+            if text is not None:
+                _add_hits(result, candidate, text, values)
+            if not found:
+                # 후보는 인자의 끝부분이다.
+                _add_hits(result, source, arg[: len(arg) - len(candidate)], values)
+            found = True
         elif os.path.realpath(candidate) != os.path.realpath(os.devnull):
             special = special or candidate
+    if found:
+        return True
     if special is not None:
         result.refused.append(special)
         return True
