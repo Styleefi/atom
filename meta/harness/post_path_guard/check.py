@@ -55,6 +55,8 @@ _SLUG = re.compile(r"(?<!\w)-(?:home|Users)-[A-Za-z0-9_]+-")
 
 _PATTERNS = (_HOME, _ROOTS, _SLUG)
 
+_FILE_HEAD = re.compile(r"|@|.*=@|-[A-Za-z]=?|--[\w-]+=")
+
 # JSON 본문에서 슬래시를 적는 다른 꼴. 맞춰 보기 전에 슬래시로 되돌린다.
 _ESCAPED_SLASH = re.compile(r"\\/|\\u002[fF]")
 
@@ -246,7 +248,8 @@ def _scan_named_file(
                 # 후보는 인자의 끝부분이다.
                 head = arg[: len(arg) - len(candidate)]
                 spaced = any(ch.isspace() for ch in head)
-                _add_hits(result, source, arg if spaced else head, values)
+                named = not spaced and _FILE_HEAD.fullmatch(head)
+                _add_hits(result, source, head if named else arg, values)
             found = True
         elif os.path.realpath(candidate) != os.path.realpath(os.devnull):
             special = special or candidate

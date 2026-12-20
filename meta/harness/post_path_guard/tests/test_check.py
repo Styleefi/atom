@@ -119,7 +119,7 @@ def test_clean_arguments_pass():
 
 @pytest.mark.parametrize(
     "shape",
-    ["{f}", "--body-file={f}", "body=@{f}", "-F{f}", "-Fbody=@{f}", "@{f}"],
+    ["{f}", "--body-file={f}", "body=@{f}", "-F{f}", "-F={f}", "-Fbody=@{f}", "@{f}"],
 )
 def test_file_argument_is_read_not_scanned_as_text(tmp_path, shape):
     # tmp_path 자체가 경로 꼴이다: 인자 글자를 검사하면 걸린다.
@@ -461,9 +461,18 @@ def test_file_named_after_a_key_with_a_space_is_still_read(tmp_path, monkeypatch
     assert [h.source for h in result.hits] == ["body.md"]
 
 
-@pytest.mark.parametrize("shape", ["{f}", "--body={f}"])
+@pytest.mark.parametrize("shape", ["{f}", "--body={f}", "-b{f}"])
 def test_scope_boundary_file_name_is_not_matched(tmp_path, shape):
-    """범위 경계(PR #252): 이 두 꼴에서 읽은 파일의 이름은 패턴에 맞춰 보지 않는다."""
+    """범위 경계(PR #252): 이 세 꼴에서 읽은 파일의 이름은 패턴에 맞춰 보지 않는다."""
     note = tmp_path / "note.txt"
     note.write_text("clean\n", encoding="utf-8")
     assert _scan(["issue", "comment", "1", shape.format(f=note)]).count == 0
+
+
+@pytest.mark.parametrize("shape", ["body={f}", "--body=see@{f}"])
+def test_file_name_after_a_key_or_text_is_matched(tmp_path, shape):
+    # tmp_path 자체가 경로 꼴이다.
+    note = tmp_path / "note.txt"
+    note.write_text("clean\n", encoding="utf-8")
+    result = _scan(["api", "x", "-f", shape.format(f=note)])
+    assert [h.source for h in result.hits] == ["argument 4"]
