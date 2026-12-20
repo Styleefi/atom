@@ -51,9 +51,11 @@ Limits, stated as they are:
   and, inside a session, `gh` and `glab` resolve to a stand-in.
 - The real CLI called by its full path, a post made with another program
   (`curl`, an MCP tool) and commit messages are not checked.
-- An argument whose text is itself the path of an existing file is taken for
-  a file to read, so that path is sent unchecked when the CLI treats the
-  argument as text.
+- Scope boundary, accepted by the owner in PR #252 (2026-12-20): see
+  `test_scope_boundary_file_name_is_not_matched` in
+  `meta/harness/post_path_guard/tests/test_check.py`.
+- A listed root directly after a letter that is not ASCII
+  (`로그는/tmp/build.log`) can pass.
 - A file over 8 MiB or holding a NUL byte is not a body and is not checked.
 - A file can go unread, its name checked as text only, when the check does
   not find the name in the argument (flags grouped before the name, a name

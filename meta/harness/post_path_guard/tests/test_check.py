@@ -61,6 +61,7 @@ MISS = [
     "a/tmp/b",
     "repos/{owner}/{repo}/issues/1/comments",
     "at-home-and-away",
+    "로그는/tmp/build.log",
 ]
 
 
@@ -458,3 +459,11 @@ def test_file_named_after_a_key_with_a_space_is_still_read(tmp_path, monkeypatch
     (tmp_path / "body.md").write_text("see /home/kim/x\n", encoding="utf-8")
     result = _scan(["api", "x", "-F", "my key=@body.md"])
     assert [h.source for h in result.hits] == ["body.md"]
+
+
+@pytest.mark.parametrize("shape", ["{f}", "--body={f}"])
+def test_scope_boundary_file_name_is_not_matched(tmp_path, shape):
+    """범위 경계(PR #252): 이 두 꼴에서 읽은 파일의 이름은 패턴에 맞춰 보지 않는다."""
+    note = tmp_path / "note.txt"
+    note.write_text("clean\n", encoding="utf-8")
+    assert _scan(["issue", "comment", "1", shape.format(f=note)]).count == 0
