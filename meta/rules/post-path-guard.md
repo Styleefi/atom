@@ -58,6 +58,9 @@ Limits, stated as they are:
   `meta/harness/post_path_guard/tests/test_check.py`.
 - A listed root directly after a letter that is not ASCII
   (`로그는/tmp/build.log`) can pass.
+- A listed root glued to a flag of more than one letter
+  (`-isystem/tmp/inc`, `tar -xf/tmp/a.tar`), or to a one-letter flag right
+  after a `\n` written out in a JSON body, can pass.
 - A file over 8 MiB or holding a NUL byte is not a body and is not checked.
 - A file can go unread, its name checked as text only, when the check does
   not find the name in the argument (flags grouped before the name, a name
@@ -66,6 +69,8 @@ Limits, stated as they are:
   does not know (`/dev/./stdin`).
 - Standard input an argument names can still go unchecked: when it holds a
   NUL byte, is over 8 MiB, or is neither a pipe nor a file (a socket).
+- Content read through a name of standard output or standard error
+  (`--body-file /dev/fd/2`) can pass.
 - A path in an encoded form (base64 file content sent through the API) can
   pass.
 - When an argument names standard input and the CLI does not read it, a piped
