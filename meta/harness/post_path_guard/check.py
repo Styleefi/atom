@@ -273,8 +273,8 @@ def _report(cli: str, result: Scan, released: str | None) -> str:
         lines.extend(f"  not a regular file: {name}" for name in result.refused)
     if count:
         lines.append(
-            f"[post-path-guard] blocked: {count} local path(s) in what `{cli}` "
-            "was about to send. Nothing was sent."
+            f"[post-path-guard] blocked: {count} local path(s) in this `{cli}` "
+            "call. The real CLI was not run."
         )
         for hit in result.hits:
             lines.append(f"  {hit.source}:{hit.line}: {hit.excerpt}")
@@ -286,12 +286,16 @@ def _report(cli: str, result: Scan, released: str | None) -> str:
             "text is someone else's output recorded verbatim, say at its top what "
             "was cut or replaced."
         )
-        if released is not None:
-            lines.append(f"{OVERRIDE_ENV}={released} does not match the count above.")
-        lines.append(
-            "If none of these is a path on a machine (an example, a pattern being "
-            f"described), put {OVERRIDE_ENV}={count} before the command."
-        )
+        if not result.refused:
+            if released is not None:
+                lines.append(
+                    f"{OVERRIDE_ENV}={released} does not match the count above."
+                )
+            lines.append(
+                "If none of these is a path on a machine (an example, a pattern being "
+                "described), or the call sends none of them (a clone or download "
+                f"destination), put {OVERRIDE_ENV}={count} before the command."
+            )
     return "\n".join(lines)
 
 

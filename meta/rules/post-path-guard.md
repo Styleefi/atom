@@ -34,7 +34,9 @@ path, a system path and absolute paths in general do not count.
 **Release.** Text that trips the check without being a path on a machine — an
 example, a pattern being described — is sent by putting
 `ATOM_PATH_REVIEWED=<n>` before the command, `<n>` being the count the block
-message reported. Another count, or a refused source, stays blocked.
+message reported. A call that trips it on a path it does not send (a clone
+or download destination) is released the same way. Another count, or a
+refused source, stays blocked.
 
 **Text recorded verbatim.** When the blocked text is another's output that a
 rule asks to record as returned, cut each path down to the part inside the

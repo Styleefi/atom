@@ -476,3 +476,16 @@ def test_file_name_after_a_key_or_text_is_matched(tmp_path, shape):
     note.write_text("clean\n", encoding="utf-8")
     result = _scan(["api", "x", "-f", shape.format(f=note)])
     assert [h.source for h in result.hits] == ["argument 4"]
+
+
+def test_report_names_the_release_for_a_path_that_is_not_sent(capsys):
+    code = check.decide("gh", ["repo", "clone", "o/r", "/tmp/work/new"], None, {}, ())
+    err = capsys.readouterr().err
+    assert code == check.EXIT_BLOCK
+    assert "about to send" not in err and "destination" in err
+
+
+def test_report_offers_no_release_beside_a_refused_source(capsys):
+    args = ["api", "x", "--input", "/dev/fd/7", "-f", "a=/tmp/x"]
+    assert check.decide("gh", args, None, {}, ()) == check.EXIT_BLOCK
+    assert check.OVERRIDE_ENV not in capsys.readouterr().err
