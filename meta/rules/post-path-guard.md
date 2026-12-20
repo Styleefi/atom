@@ -60,6 +60,10 @@ Limits, stated as they are:
   with a suffix the CLI strips), and standard input can go unchecked when a
   command reads it without an argument naming it or under a name the stand-in
   does not know (`/dev/./stdin`).
+- Standard input an argument names can still go unchecked: when it holds a
+  NUL byte, is over 8 MiB, or is neither a pipe nor a file (a socket).
+- A path in an encoded form (base64 file content sent through the API) can
+  pass.
 - When an argument names standard input and the CLI does not read it, a piped
   standard input is consumed all the same; a loop reading from that pipe sees
   it end.
