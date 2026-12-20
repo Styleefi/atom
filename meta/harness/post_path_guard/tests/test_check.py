@@ -442,3 +442,19 @@ def test_root_glued_to_a_one_letter_flag_is_a_hit(arg):
 def test_slug_at_the_start_of_an_argument_is_a_hit():
     body = "-home-kim-project-foo is the memory dir"
     assert _scan(["issue", "comment", "1", "--body", body]).count == 1
+
+
+@pytest.mark.parametrize("shape", ["Set CONFIG={f}", "ssh me@{f}"])
+def test_file_name_after_text_with_a_space_is_checked_as_text(tmp_path, shape):
+    # tmp_path 자체가 경로 꼴이다.
+    note = tmp_path / "note.txt"
+    note.write_text("clean\n", encoding="utf-8")
+    result = _scan(["issue", "comment", "1", "--body", shape.format(f=note)])
+    assert [h.source for h in result.hits] == ["argument 5"]
+
+
+def test_file_named_after_a_key_with_a_space_is_still_read(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "body.md").write_text("see /home/kim/x\n", encoding="utf-8")
+    result = _scan(["api", "x", "-F", "my key=@body.md"])
+    assert [h.source for h in result.hits] == ["body.md"]

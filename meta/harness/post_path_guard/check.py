@@ -244,7 +244,9 @@ def _scan_named_file(
                 _add_hits(result, candidate, text, values)
             if not found:
                 # 후보는 인자의 끝부분이다.
-                _add_hits(result, source, arg[: len(arg) - len(candidate)], values)
+                head = arg[: len(arg) - len(candidate)]
+                spaced = any(ch.isspace() for ch in head)
+                _add_hits(result, source, arg if spaced else head, values)
             found = True
         elif os.path.realpath(candidate) != os.path.realpath(os.devnull):
             special = special or candidate
