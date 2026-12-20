@@ -389,3 +389,17 @@ def test_unreadable_whole_name_does_not_hide_a_readable_part(tmp_path, monkeypat
     (tmp_path / "c").write_text("see /home/kim/x", encoding="utf-8")
     result = _scan(["issue", "comment", "1", "e=c"])
     assert [(h.source, h.line) for h in result.hits] == [("c", 1)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        r'{"body":"log at \/home\/kim\/proj\/out.txt"}',
+        r'{"body":"log at \u002fhome\u002fkim\u002fp"}',
+        r'{"body":"\/tmp\/build-1\/log"}',
+    ],
+)
+def test_escaped_slashes_in_a_file_are_a_hit(tmp_path, monkeypatch, body):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in.json").write_text(body, encoding="utf-8")
+    assert _scan(["api", "x", "--input", "in.json"]).count == 1

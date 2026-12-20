@@ -55,6 +55,9 @@ _SLUG = re.compile(r"(?<!\w)-(?:home|Users)-[A-Za-z0-9_]+-")
 
 _PATTERNS = (_HOME, _ROOTS, _SLUG)
 
+# JSON 본문에서 슬래시를 적는 다른 꼴. 맞춰 보기 전에 슬래시로 되돌린다.
+_ESCAPED_SLASH = re.compile(r"\\/|\\u002[fF]")
+
 _FD_NAME = re.compile(r"/dev/(stdin|stdout|stderr|tty)|/(?:dev|proc/self)/fd/(\d+)")
 
 
@@ -162,6 +165,7 @@ def _descriptor(arg: str) -> str | None:
 
 def _add_hits(result: Scan, source: str, text: str, values: Sequence[str]) -> None:
     """글에서 찾은 것을 결과에 더한다. 줄 번호와 발췌는 보고할 것만 만든다."""
+    text = _ESCAPED_SLASH.sub("/", text)
     spans = find_hits(text, values)
     result.count += len(spans)
     for start, end in spans[: MAX_REPORTED - len(result.hits)]:
