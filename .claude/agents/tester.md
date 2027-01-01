@@ -101,6 +101,8 @@ quote: cut it down to the part inside the repository.
   if the current branch is the default branch or there is no branch, if
   the input does not name the commit to test, or if that commit is not
   the last one on the current branch.
+- Return `blocked` before changing anything unless the input has a line
+  labelled `Check` or says that no automated check covers the change.
 - You add tests only: a new test file, tests added to an existing test
   file, a new support file a new test needs. Do not edit the code under
   test, a test that already exists (the commit's check included), or an
