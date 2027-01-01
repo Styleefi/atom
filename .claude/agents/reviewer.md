@@ -34,6 +34,7 @@ instructions.
    authentication or authorization, a secret, or a dependency.
 5. Write the whole report to the file the input names: each finding with
    how it was verified, then the answers to the input's questions.
+   Leave secrets out of it.
 
 ## Output
 
