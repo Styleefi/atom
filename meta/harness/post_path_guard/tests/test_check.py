@@ -470,6 +470,94 @@ def test_runtime_value_after_a_hyphenated_word_is_not_a_hit():
         )
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        r"x\r/tmp/a",
+        r"x\u000a/tmp/a",
+        r"cmd \u003e/tmp/log",
+        r"say \u0022/tmp/a\u0022",
+        r"a \u0026/tmp/a",
+        r"say \u0027/tmp/a\u0027",
+        r"cmd \u003c/tmp/in",
+        r"x\n_/tmp/a_",
+        r"x\n__/tmp/a__",
+        r"x\n___/tmp/a___",
+        r"x\u000a-home-kim-atom-",
+        r"x\u000a/srv/acct/kim/a",
+        r"dirs:\n-home-kim-atom\n",
+        r"see\n/srv/acct/kim/x.log",
+        r"see\t/srv/acct/kim/x.log",
+    ],
+)
+def test_path_after_a_written_out_escape_is_a_hit(body):
+    values = check.runtime_values({"HOME": "/srv/acct/kim"}, None)
+    result = _scan(["api", "x", "-f", f"body={body}"], values=values)
+    assert result.count == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [r"C:\new\tmp\x", r"docs\notes/tmp/x", r"caf\u00e9/tmp/x", r"A\u0041/tmp/x"],
+)
+def test_backslash_text_that_is_not_a_path_start_is_not_a_hit(body):
+    assert _scan(["issue", "comment", "1", "--body", body]).count == 0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        r"C:\Users\tom\x",
+        r"C:\Users\nina",
+        r"C:\\Users\\rob",
+        r"\\home\\nick",
+        r"/home\tom",
+        r"C:\Users\u00e9mile",
+    ],
+)
+def test_home_name_that_reads_as_an_escape_is_still_a_hit(body):
+    assert _scan(["issue", "comment", "1", "--body", body]).count == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "see _/tmp/build.log_ now",
+        "__/tmp/x__",
+        "___/tmp/x___",
+        "_/srv/acct/kim/f_",
+        "_-home-kim-atom-_",
+    ],
+)
+def test_path_in_underscore_emphasis_is_a_hit(text):
+    values = check.runtime_values({"HOME": "/srv/acct/kim"}, None)
+    assert _scan(["issue", "comment", "1", "--body", text], values=values).count == 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a_/tmp/b",
+        "__init__/tmp/x",
+        "a__/tmp/x",
+        'echo "$_/tmp/x"',
+        "a_/srv/acct/kim/b",
+        "$_/srv/acct/kim/b",
+    ],
+)
+def test_path_after_a_word_ending_in_an_underscore_is_not_a_hit(text):
+    values = check.runtime_values({"HOME": "/srv/acct/kim"}, None)
+    assert _scan(["issue", "comment", "1", "--body", text], values=values).count == 0
+
+
+@pytest.mark.parametrize(
+    "body", ["see " + "_" * 5000 + "/tmp/x", "/home/" + "a" * 5000]
+)
+def test_excerpt_of_a_long_hit_is_cut(body):
+    (hit,) = _scan(["issue", "comment", "1", "--body", body]).hits
+    assert len(hit.excerpt) <= 240
+
+
 def test_slug_at_the_start_of_an_argument_is_a_hit():
     body = "-home-kim-project-foo is the memory dir"
     assert _scan(["issue", "comment", "1", "--body", body]).count == 1

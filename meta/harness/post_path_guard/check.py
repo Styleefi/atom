@@ -41,17 +41,25 @@ _EXCERPT = 120
 # (`C:\Users\…`, `/c/Users/…`, `/var/home/…`, `file:///home/…`).
 _HOME = re.compile(r"[/\\](?:home|Users)(?:/|\\{1,2})[\w.$-]+")
 
+# JSON 본문에 글자로 적힌 이스케이프(`\n`, `\u000a`, `\u003e`) 뒤,
+# 밑줄 강조(`_/tmp/x_`, `__/tmp/x__`)의 밑줄 뒤.
+# `$_/tmp/x`의 밑줄은 변수 이름이다.
+_AFTER_ESCAPE = r"(?<=\\[ntr])|(?<=\\u00(?:[01][0-9a-fA-F]|2[267]|3[cCeE]))"
+_AFTER_UNDERSCORE = rf"(?:(?<![\w./~$-])|{_AFTER_ESCAPE})_+"
+_AFTER_FLAG = r"(?<=(?<![\w./~-])-[A-Za-z])"
+_GLUED = f"{_AFTER_ESCAPE}|{_AFTER_UNDERSCORE}"
+
 # 알려진 루트. 앞 글자 조건은 URL(`https://host/tmp/x`)과 상대 경로(`a/tmp/b`)를
-# 거른다. 콜론 뒤(`log:/tmp/x`, `PATH=/usr/bin:/tmp/x`)와 `file://` 뒤는 경로의
-# 시작으로 본다. 글자로 적힌 `\n`·`\t`·`\r` 바로 뒤는 줄·칸의 시작으로 본다(JSON 본문).
+# 거른다. 콜론 뒤(`log:/tmp/x`, `PATH=/usr/bin:/tmp/x`)와 `file://` 뒤, 한 글자
+# 플래그 뒤(`-o/tmp/x`)는 경로의 시작으로 본다.
 _ROOTS = re.compile(
-    r"(?:(?<![\w./~-])|(?<=\\[ntr])|(?<=file://)|(?<=(?<![\w./~-])-[A-Za-z]))"
+    rf"(?:(?<![\w./~-])|(?<=file://)|{_AFTER_FLAG}|{_GLUED})"
     r"(?:/root/|/tmp/|/var/tmp/|/run/user/|/mnt/[a-z]/|/var/folders/|/private/)[\w.-]"
 )
 
 # 홈 경로의 슬래시가 하이픈으로 바뀐 꼴(`-home-<이름>-…`). 낱말 안의 하이픈
 # (`at-home-and-away`)은 거른다.
-_SLUG = re.compile(r"(?<!\w)-(?:home|Users)-[A-Za-z0-9_]+-")
+_SLUG = re.compile(rf"(?:(?<!\w)|{_GLUED})-(?:home|Users)-[A-Za-z0-9_]+-")
 
 _PATTERNS = (_HOME, _ROOTS, _SLUG)
 
@@ -126,7 +134,7 @@ def find_hits(text: str, values: Sequence[str]) -> list[tuple[int, int]]:
     for value in values:
         # 경로 낱말의 경계에서만: `/root`가 `contents/rootfs`에 걸리면 안 된다.
         literal = re.compile(
-            rf"(?:(?<![\w.~-])|(?<=(?<![\w./~-])-[A-Za-z])){re.escape(value)}(?![\w-])"
+            rf"(?:(?<![\w.~-])|{_AFTER_FLAG}|{_GLUED}){re.escape(value)}(?![\w-])"
         )
         spans.extend(m.span() for m in literal.finditer(text))
     merged: list[tuple[int, int]] = []
