@@ -53,6 +53,8 @@ Limits, stated as they are:
   and, inside a session, `gh` and `glab` resolve to a stand-in.
 - The real CLI called by its full path, a post made with another program
   (`curl`, an MCP tool) and commit messages are not checked.
+- Text the CLI takes from a source no argument names (an editor opened by
+  `--editor`, a tag annotation read by `--notes-from-tag`) can pass.
 - Scope boundary, accepted by the owner in PR #252 (2026-12-20): see
   `test_scope_boundary_file_name_is_not_matched` in
   `meta/harness/post_path_guard/tests/test_check.py`.
@@ -61,6 +63,9 @@ Limits, stated as they are:
 - A listed root glued to a flag of more than one letter
   (`-isystem/tmp/inc`, `tar -xf/tmp/a.tar`), or to a one-letter flag right
   after a `\n` written out in a JSON body, can pass.
+- A path right after some written-out escapes (`\f/tmp/x`, `\u007f/tmp/x`,
+  `\u0020/tmp/x`) can pass.
+- A path inside strikethrough (`~~/tmp/x~~`) can pass.
 - A file over 8 MiB or holding a NUL byte is not a body and is not checked.
 - A file can go unread, its name checked as text only, when the check does
   not find the name in the argument (flags grouped before the name, a name
