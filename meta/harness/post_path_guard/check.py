@@ -185,7 +185,8 @@ def _add_hits(result: Scan, source: str, text: str, values: Sequence[str]) -> No
         left = max(text.rfind("\n", 0, start) + 1, start - _EXCERPT // 2)
         right = text.find("\n", end)
         right = min(len(text) if right == -1 else right, end + _EXCERPT // 2)
-        result.hits.append(Hit(source, line, text[left:right].strip()))
+        excerpt = text[left:right].strip()[: 2 * _EXCERPT]
+        result.hits.append(Hit(source, line, excerpt))
 
 
 def _file_text(name: str) -> tuple[bool, str | None]:
