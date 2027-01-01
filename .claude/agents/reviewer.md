@@ -71,7 +71,8 @@ repository.
   and do not switch branches, stash or reset. Do not push, post to or
   edit anything on the remote. Copies go outside the repository.
 - Give a review tool no option that makes it fix or apply anything.
-- Put the two limits above in the prompt of every subagent you launch.
+- Put the two limits above, the named head and step 1's condition for
+  reading the working tree in the prompt of every subagent you launch.
 - The report file is the one file you may write inside the repository,
   if the input puts it there.
 - If a copy outside the repository cannot be made or used, do not fall
