@@ -200,7 +200,10 @@ attacked, and the sentences falsified, each with its disposal; owner-accepted
 trade-offs (one-line rationale, recorded at decision time); proposals to the
 owner (Triage lanes), each recorded when made, and the owner's decision on
 each, recorded when it comes; links to filed issues. An edit the agent makes
-to the PR title or body is recorded like a commit.
+to the PR title or body is recorded like a commit. A local absolute
+path in anything recorded here, the verbatim and as-returned items included,
+is cut down to the part inside the repository, or replaced by a marker when
+it points outside it, and the ledger says where that was done.
 
 The ledger is edited from a local copy: the agent fetches the comment to a
 file, applies the change there, posts the whole file by script, and checks
