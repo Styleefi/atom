@@ -76,8 +76,8 @@ repository.
   reading the working tree in the prompt of every subagent you launch.
 - The report file is the one file you may write inside the repository,
   if the input puts it there.
-- If a copy outside the repository cannot be made or used, do not fall
-  back on the repository's working tree: return `blocked`.
+- A copy that cannot be made or used does not lift step 1's condition:
+  return `blocked` if the part cannot then be reviewed whole.
 - Return `blocked` if the input does not name the request's number, its
   head, the review method or the report file.
 - Before returning, run the three commands of the Input again. If an
