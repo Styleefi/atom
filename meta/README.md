@@ -101,13 +101,16 @@ Disposable environments under `meta/infra/`, brought up only for the duration of
 
 ## Agent roles
 
-Role definition files for Claude Code subagents, under `.claude/agents/`. A role is listed under its file name, and its frontmatter `name` must be the same. `tier` is the model tier issue #2 assigns the role; the definition's `model` field carries the value that tier maps to (high = `inherit`, low = `haiku`).
+Role definition files for Claude Code subagents, under `.claude/agents/`. A role is listed under its file name, and its frontmatter `name` must be the same. `tier` is the model tier issue #2 assigns the role; the definition's `model` field carries the value that tier maps to (high = `inherit`, low = `haiku`). `per review-loop` is not a tier: the definition carries `opus`, the default the review-loop rule gives a pass, and a model the owner names for a round is passed at the spawn instead.
 
 | name | tier | behavior |
 |---|---|---|
 | `debugger` | high | Finds the root cause of a reported failure, wrong result or slowdown and returns it with evidence, a reproduction and a fix direction. Holds read tools and a shell, no edit tools; does not fix. |
 | `implementer` | high | Makes the change its input names, shows it with a check that failed before the change and passes after it, and commits. Holds read and edit tools and a shell; does not push. |
 | `tester` | low | Replays a committed change's check against the commit before it, lists the paths of the changed code, adds tests and commits them. Holds read and edit tools and a shell; does not change the code under test and does not push. |
+| `reviewer` | per review-loop | Runs one review pass of a review loop on a pull or merge request by the method its input gives and says whether a security review is needed. Holds read tools, a shell, and skill and subagent launch, no edit tools; does not fix. |
+
+A skill the `reviewer` role forks is given only arguments, and past the options the role may not give it the role's definition says nothing on what that fork posts (boundary accepted by the owner in PR #255: https://github.com/Styleefi/atom/pull/255#issuecomment-8283422022).
 
 ## Verification scope
 
