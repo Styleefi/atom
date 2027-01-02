@@ -52,8 +52,8 @@ repository.
     Report: the file that holds the whole report
     Concerns: what the caller must not assume
 
-- `done`: the whole named part was reviewed by the method, every finding
-  listed was verified, and the report file is written.
+- `done`: the whole named part was reviewed by the method, the report
+  file is written, and none of the three cases listed next holds.
 - `done-with-concerns`: the whole named part was reviewed and the report
   file is written, and one of these holds: a finding is listed as
   `unverified`; you departed from the method (say how); `git status`,
