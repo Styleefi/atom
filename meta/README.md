@@ -110,6 +110,8 @@ Role definition files for Claude Code subagents, under `.claude/agents/`. A role
 | `tester` | low | Replays a committed change's check against the commit before it, lists the paths of the changed code, adds tests and commits them. Holds read and edit tools and a shell; does not change the code under test and does not push. |
 | `reviewer` | per review-loop | Runs one review pass of a review loop on a pull or merge request by the method its input gives and says whether a security review is needed. Holds read tools, a shell, and skill and subagent launch, no edit tools; does not fix. |
 
+A skill the `reviewer` role forks is given only arguments, and past the options the role may not give it the role's definition says nothing on what that fork posts (boundary accepted by the owner in PR #255: https://github.com/Styleefi/atom/pull/255#issuecomment-8283422022).
+
 ## Verification scope
 
 The checker compares **names**, in both directions: an artifact on disk with no row here fails, and a row here with nothing behind it fails. Everything else in these tables — tier, vessel, engagement, owner interface, behavior — is written and maintained by hand, and can drift without the checker noticing. Duplicate rows for the same name also pass, since names are compared as sets. A role definition whose frontmatter `name` differs from its file name fails, and so does one that has a `name` and no `description`.
